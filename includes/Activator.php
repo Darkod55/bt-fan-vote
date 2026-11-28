@@ -23,7 +23,8 @@ final class Activator
 
     public static function deactivate(): void
     {
-        (new TransientLeaderboardCache())->invalidate(null);
+        (new TransientLeaderboardCache())->invalidate();
+        self::clearLegacyCityCache();
     }
 
     /**
@@ -45,6 +46,8 @@ final class Activator
 
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
+        self::dropLegacyCityColumn();
+
         $charset = $wpdb->get_charset_collate();
         foreach (Schema::tableStatements($wpdb->prefix) as $sql) {
             dbDelta($sql . ' ' . $charset);
@@ -56,6 +59,8 @@ final class Activator
         }
 
         self::seedArtists();
+        self::clearLegacyCityCache();
+        (new TransientLeaderboardCache())->invalidate();
 
         update_option('bt_fan_vote_db_version', BT_FAN_VOTE_DB_VERSION);
         if (get_option('bt_fan_vote_settings', null) === null) {
@@ -71,6 +76,70 @@ final class Activator
         $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
 
         return is_string($found) && $found !== '';
+    }
+
+    /**
+     * dbDelta does not remove columns. Schema 2 drops city; votes are global.
+     * Local rows stay, without a city.
+     */
+    private static function dropLegacyCityColumn(): void
+    {
+        global $wpdb;
+
+        $table = $wpdb->prefix . 'bt_fan_votes';
+        $like = $wpdb->esc_like($table);
+        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
+        if (!is_string($found) || $found === '') {
+            return;
+        }
+
+        $columns = $wpdb->get_results("SHOW COLUMNS FROM `{$table}`", ARRAY_A);
+        $hasCity = false;
+        if (is_array($columns)) {
+            foreach ($columns as $column) {
+                if (is_array($column) && ($column['Field'] ?? '') === 'city') {
+                    $hasCity = true;
+                    break;
+                }
+            }
+        }
+        if (!$hasCity) {
+            return;
+        }
+
+        $indexes = $wpdb->get_results("SHOW INDEX FROM `{$table}`", ARRAY_A);
+        $drop = [];
+        if (is_array($indexes)) {
+            foreach ($indexes as $index) {
+                if (!is_array($index)) {
+                    continue;
+                }
+                $name = (string) ($index['Key_name'] ?? '');
+                if ($name === '' || $name === 'PRIMARY') {
+                    continue;
+                }
+                if ((string) ($index['Column_name'] ?? '') === 'city' && preg_match('/^[A-Za-z0-9_]+$/', $name) === 1) {
+                    $drop[$name] = true;
+                }
+            }
+        }
+        foreach (array_keys($drop) as $name) {
+            $wpdb->query("ALTER TABLE `{$table}` DROP INDEX `{$name}`");
+        }
+        $wpdb->query("ALTER TABLE `{$table}` DROP COLUMN `city`");
+    }
+
+    /**
+     * Schema 1 cached one transient per city. Those keys are unused now.
+     */
+    private static function clearLegacyCityCache(): void
+    {
+        if (!function_exists('delete_transient')) {
+            return;
+        }
+        foreach (['Aberdeen', 'Dundee', 'Edinburgh', 'Glasgow', 'Inverness', 'Perth'] as $city) {
+            delete_transient('bt_fv_lb_' . md5($city));
+        }
     }
 
     private static function seedArtists(): void

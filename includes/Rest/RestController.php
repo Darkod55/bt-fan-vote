@@ -13,7 +13,6 @@ use BlackTartan\FanVote\Voting\CachedLeaderboard;
 use BlackTartan\FanVote\Voting\VoteService;
 use BlackTartan\FanVote\Voting\Voter;
 use BlackTartan\FanVote\Voting\VoterStore;
-use BlackTartan\FanVote\Cities;
 
 defined('ABSPATH') || exit;
 
@@ -83,12 +82,6 @@ final class RestController
             'methods' => 'GET',
             'callback' => [$this, 'leaderboard'],
             'permission_callback' => '__return_true',
-            'args' => [
-                'city' => [
-                    'required' => true,
-                    'type' => 'string',
-                ],
-            ],
         ]);
     }
 
@@ -181,9 +174,8 @@ final class RestController
         }
 
         $artistId = absint($request->get_param('artist_id'));
-        $city = $this->cityParam($request);
         try {
-            $result = $this->votes->cast($voter->id, $artistId, $city, $this->voteStatus($voter->id));
+            $result = $this->votes->cast($voter->id, $artistId, $this->voteStatus($voter->id));
         } catch (\Throwable $error) {
             return $this->serverError($error);
         }
@@ -191,7 +183,7 @@ final class RestController
             return $this->error($result->code, '', ['votes_remaining' => $result->votesRemaining]);
         }
 
-        return $this->ballotResponse($result->artistId, $city, $result->votesRemaining, false);
+        return $this->ballotResponse($result->artistId, $result->votesRemaining, false);
     }
 
     /**
@@ -205,9 +197,8 @@ final class RestController
         }
 
         $name = $this->textParam($request, 'name');
-        $city = $this->cityParam($request);
         try {
-            $result = $this->votes->nominate($voter->id, $name, $city, $this->voteStatus($voter->id));
+            $result = $this->votes->nominate($voter->id, $name, $this->voteStatus($voter->id));
         } catch (\Throwable $error) {
             return $this->serverError($error);
         }
@@ -215,22 +206,16 @@ final class RestController
             return $this->error($result->code, '', ['votes_remaining' => $result->votesRemaining]);
         }
 
-        return $this->ballotResponse($result->artistId, $city, $result->votesRemaining, $result->createdArtist);
+        return $this->ballotResponse($result->artistId, $result->votesRemaining, $result->createdArtist);
     }
 
     /**
      * @return \WP_REST_Response|\WP_Error
      */
-    public function leaderboard(\WP_REST_Request $request): \WP_REST_Response|\WP_Error
+    public function leaderboard(): \WP_REST_Response
     {
-        $city = Cities::canonicalize($this->cityParam($request));
-        if ($city === null) {
-            return $this->error('bad_city', __('Choose a city from the list.', 'bt-fan-vote'));
-        }
-
         $response = new \WP_REST_Response([
-            'city' => $city,
-            'artists' => $this->leaderboard->forCity($city),
+            'artists' => $this->leaderboard->get(),
         ]);
         $response->header('Cache-Control', 'no-store');
 
@@ -279,7 +264,6 @@ final class RestController
                 __('You have used all %d votes.', 'bt-fan-vote'),
                 $this->limit
             ),
-            'bad_city' => __('Choose a city from the list.', 'bt-fan-vote'),
             'bad_name' => __('Enter an artist or band name (100 characters max).', 'bt-fan-vote'),
             'unknown_artist' => __('That artist is not on the leaderboard.', 'bt-fan-vote'),
             'hidden' => __('That artist is not open for votes.', 'bt-fan-vote'),
@@ -336,7 +320,7 @@ final class RestController
         return new \WP_REST_Response($data);
     }
 
-    private function ballotResponse(?int $artistId, string $city, int $remaining, bool $created): \WP_REST_Response
+    private function ballotResponse(?int $artistId, int $remaining, bool $created): \WP_REST_Response
     {
         $name = '';
         if ($artistId !== null) {
@@ -348,7 +332,6 @@ final class RestController
             'ok' => true,
             'artist_id' => $artistId,
             'artist_name' => $name,
-            'city' => Cities::canonicalize($city) ?? $city,
             'created' => $created,
             'votes_remaining' => $remaining,
             'votes_used' => max(0, $this->limit - $remaining),
@@ -371,14 +354,6 @@ final class RestController
         $email = preg_replace('/[\x00-\x1F\x7F]/', '', $email) ?? '';
 
         return trim($email);
-    }
-
-    private function cityParam(\WP_REST_Request $request): string
-    {
-        $city = $request->get_param('city');
-        $city = is_string($city) ? $city : '';
-
-        return trim(wp_strip_all_tags($city));
     }
 
     private function textParam(\WP_REST_Request $request, string $key): string

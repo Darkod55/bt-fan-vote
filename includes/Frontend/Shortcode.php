@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace BlackTartan\FanVote\Frontend;
 
-use BlackTartan\FanVote\Cities;
-
 defined('ABSPATH') || exit;
 
 /**
@@ -78,7 +76,6 @@ final class Shortcode
         $config = [
             'nonce' => wp_create_nonce('wp_rest'),
             'limit' => $this->limit,
-            'cities' => Cities::ALL,
             'endpoints' => [
                 'session' => rest_url('bt/v1/session'),
                 'logout' => rest_url('bt/v1/session/logout'),
@@ -91,9 +88,8 @@ final class Shortcode
                 'pill' => __('Fan vote', 'bt-fan-vote'),
                 'titleLead' => __('You pick', 'bt-fan-vote'),
                 'titleAccent' => __('the lineup.', 'bt-fan-vote'),
-                'intro' => __('Which artist would you love to see perform in your city? Vote for a favourite or nominate someone new. Each city has its own leaderboard. Your email has ten votes for the whole campaign.', 'bt-fan-vote'),
-                'cityLabel' => __('Select your city', 'bt-fan-vote'),
-                'heading' => __('Most wanted in %1$s', 'bt-fan-vote'),
+                'intro' => __('Which artist would you love to see? Vote for a favourite or nominate someone new. Your email has ten votes for the whole campaign.', 'bt-fan-vote'),
+                'heading' => __('Most wanted', 'bt-fan-vote'),
                 'emailLabel' => __('Email address', 'bt-fan-vote'),
                 'emailPlaceholder' => __('you@example.com', 'bt-fan-vote'),
                 'consent' => __('Store my email so Black Tartan can enforce the ten-vote limit for this campaign.', 'bt-fan-vote'),
@@ -106,12 +102,12 @@ final class Shortcode
                 'vote' => __('+ Vote', 'bt-fan-vote'),
                 'voteMeta' => __('%1$s · %2$s votes', 'bt-fan-vote'),
                 'missing' => __('Missing someone?', 'bt-fan-vote'),
-                'nominateHelp' => __('Nominate an artist who is not listed. They appear on every city board, starting with one vote in yours. Nominating someone already listed just votes for them.', 'bt-fan-vote'),
+                'nominateHelp' => __('Nominate an artist who is not listed. They join the leaderboard with one vote. Nominating someone already listed just votes for them.', 'bt-fan-vote'),
                 'nominatePlaceholder' => __('Enter artist or band name', 'bt-fan-vote'),
                 'nominate' => __('+ Nominate artist', 'bt-fan-vote'),
                 'needEmail' => __('Enter your email to vote.', 'bt-fan-vote'),
-                'voted' => __('Vote added for %1$s in %2$s.', 'bt-fan-vote'),
-                'nominated' => __('%1$s nominated in %2$s.', 'bt-fan-vote'),
+                'voted' => __('Vote added for %1$s.', 'bt-fan-vote'),
+                'nominated' => __('%1$s nominated.', 'bt-fan-vote'),
                 'existing' => __('Existing artist %1$s received your vote.', 'bt-fan-vote'),
                 'working' => __('Working…', 'bt-fan-vote'),
                 'failed' => __('Something went wrong. Try again.', 'bt-fan-vote'),

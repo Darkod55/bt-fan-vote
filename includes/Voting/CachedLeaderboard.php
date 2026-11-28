@@ -9,7 +9,7 @@ defined('ABSPATH') || exit;
 final class CachedLeaderboard
 {
     public function __construct(
-        private CityBallotSource $source,
+        private BallotSource $source,
         private LeaderboardCache $cache,
     ) {
     }
@@ -17,15 +17,15 @@ final class CachedLeaderboard
     /**
      * @return list<array{id:int,name:string,genre:string,votes:int,source:string}>
      */
-    public function forCity(string $city): array
+    public function get(): array
     {
-        $cached = $this->cache->get($city);
+        $cached = $this->cache->get();
         if ($cached !== null) {
             return $cached;
         }
 
-        $rows = $this->source->forCity($city);
-        $this->cache->put($city, $rows);
+        $rows = $this->source->leaderboard();
+        $this->cache->put($rows);
 
         return $rows;
     }

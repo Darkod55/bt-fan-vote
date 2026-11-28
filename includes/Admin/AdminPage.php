@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace BlackTartan\FanVote\Admin;
 
-use BlackTartan\FanVote\Cities;
 use BlackTartan\FanVote\Database\TableNames;
 use BlackTartan\FanVote\Voting\LeaderboardCache;
 
 defined('ABSPATH') || exit;
 
 /**
- * Minimal campaign desk: totals per city, moderation, and CSV export.
+ * Minimal campaign desk: vote totals, moderation, and CSV export.
  */
 final class AdminPage
 {
@@ -80,22 +79,22 @@ final class AdminPage
         $artists = $wpdb->get_results("SELECT * FROM {$tables->artists()} ORDER BY status ASC, name ASC", ARRAY_A);
         $countRows = $wpdb->get_results(
             $wpdb->prepare(
-                "SELECT artist_id, city, COUNT(*) AS n
+                "SELECT artist_id, COUNT(*) AS n
                 FROM {$tables->votes()}
                 WHERE status = 'counted' AND (expires_at IS NULL OR expires_at > %s)
-                GROUP BY artist_id, city",
+                GROUP BY artist_id",
                 gmdate('Y-m-d H:i:s')
             ),
             ARRAY_A
         );
 
-        $matrix = [];
+        $totals = [];
         if (is_array($countRows)) {
             foreach ($countRows as $row) {
                 if (!is_array($row)) {
                     continue;
                 }
-                $matrix[(int) $row['artist_id']][(string) $row['city']] = (int) $row['n'];
+                $totals[(int) $row['artist_id']] = (int) $row['n'];
             }
         }
 
@@ -127,15 +126,12 @@ final class AdminPage
         echo '<th>' . esc_html__('Artist', 'bt-fan-vote') . '</th>';
         echo '<th>' . esc_html__('Status', 'bt-fan-vote') . '</th>';
         echo '<th>' . esc_html__('Source', 'bt-fan-vote') . '</th>';
-        foreach (Cities::ALL as $city) {
-            echo '<th>' . esc_html($city) . '</th>';
-        }
-        echo '<th>' . esc_html__('Total', 'bt-fan-vote') . '</th>';
+        echo '<th>' . esc_html__('Votes', 'bt-fan-vote') . '</th>';
         echo '<th>' . esc_html__('Moderate', 'bt-fan-vote') . '</th>';
         echo '</tr></thead><tbody>';
 
         if (!is_array($artists) || $artists === []) {
-            echo '<tr><td colspan="' . esc_attr((string) (5 + count(Cities::ALL))) . '">' . esc_html__('No artists yet.', 'bt-fan-vote') . '</td></tr>';
+            echo '<tr><td colspan="5">' . esc_html__('No artists yet.', 'bt-fan-vote') . '</td></tr>';
         } else {
             foreach ($artists as $artist) {
                 if (!is_array($artist)) {
@@ -143,17 +139,11 @@ final class AdminPage
                 }
                 $id = (int) $artist['id'];
                 $status = (string) $artist['status'];
-                $total = 0;
                 echo '<tr>';
                 echo '<td><strong>' . esc_html((string) $artist['name']) . '</strong><br><span class="description">' . esc_html((string) $artist['genre']) . '</span></td>';
                 echo '<td>' . esc_html($status) . '</td>';
                 echo '<td>' . esc_html((string) $artist['source']) . '</td>';
-                foreach (Cities::ALL as $city) {
-                    $n = $matrix[$id][$city] ?? 0;
-                    $total += $n;
-                    echo '<td>' . esc_html((string) $n) . '</td>';
-                }
-                echo '<td>' . esc_html((string) $total) . '</td>';
+                echo '<td>' . esc_html((string) ($totals[$id] ?? 0)) . '</td>';
                 echo '<td>';
                 $next = $status === 'published' ? 'hidden' : 'published';
                 $label = $status === 'published' ? __('Hide', 'bt-fan-vote') : __('Show', 'bt-fan-vote');
@@ -216,7 +206,7 @@ final class AdminPage
             ['%s'],
             ['%d']
         );
-        $this->cache->invalidate(null);
+        $this->cache->invalidate();
         $this->back();
     }
 
@@ -247,10 +237,10 @@ final class AdminPage
                 ARRAY_A
             );
         } else {
-            $header = ['id', 'voter_id', 'email_normalized', 'artist_id', 'artist_name', 'city', 'status', 'is_nomination', 'created_at', 'expires_at'];
+            $header = ['id', 'voter_id', 'email_normalized', 'artist_id', 'artist_name', 'status', 'is_nomination', 'created_at', 'expires_at'];
             $rows = $wpdb->get_results(
                 "SELECT v.id, v.voter_id, voters.email_normalized, v.artist_id, artists.name AS artist_name,
-                    v.city, v.status, v.is_nomination, v.created_at, v.expires_at
+                    v.status, v.is_nomination, v.created_at, v.expires_at
                 FROM {$tables->votes()} v
                 INNER JOIN {$tables->voters()} voters ON voters.id = v.voter_id
                 INNER JOIN {$tables->artists()} artists ON artists.id = v.artist_id

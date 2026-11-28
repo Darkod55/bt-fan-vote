@@ -9,7 +9,7 @@ defined('ABSPATH') || exit;
 /**
  * The six artists from the "You Pick The Lineup" demo.
  *
- * Seed rows start at zero votes. The demo's per-city numbers lived only in
+ * Seed rows start at zero votes. The demo's sample numbers lived only in
  * the browser and are not copied in, so the public board is real votes only.
  */
 final class Catalog

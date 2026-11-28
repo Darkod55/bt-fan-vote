@@ -11,15 +11,15 @@ interface LeaderboardCache
     /**
      * @return list<array<string,mixed>>|null
      */
-    public function get(string $city): ?array;
+    public function get(): ?array;
 
     /**
      * @param list<array<string,mixed>> $rows
      */
-    public function put(string $city, array $rows): void;
+    public function put(array $rows): void;
 
     /**
-     * Drop one city, or every city when $city is null (a new artist was added).
+     * Drop the single campaign leaderboard.
      */
-    public function invalidate(?string $city): void;
+    public function invalidate(): void;
 }

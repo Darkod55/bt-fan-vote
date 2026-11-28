@@ -7,7 +7,7 @@ namespace BlackTartan\FanVote\Tests;
 use BlackTartan\FanVote\Artists\Catalog;
 use BlackTartan\FanVote\Tests\Support\MemoryLeaderboardCache;
 use BlackTartan\FanVote\Voting\Artist;
-use BlackTartan\FanVote\Voting\CityBallotSource;
+use BlackTartan\FanVote\Voting\BallotSource;
 use BlackTartan\FanVote\Voting\Leaderboard;
 use PHPUnit\Framework\TestCase;
 
@@ -31,14 +31,14 @@ final class LeaderboardTest extends TestCase
         $this->assertSame('Fan nomination', $rows[2]['genre']);
     }
 
-    public function test_cache_serves_a_city_until_it_is_invalidated(): void
+    public function test_cache_serves_the_board_until_it_is_invalidated(): void
     {
         require_once __DIR__ . '/Support/MemoryStores.php';
 
-        $source = new class implements CityBallotSource {
+        $source = new class implements BallotSource {
             public int $calls = 0;
 
-            public function forCity(string $city): array
+            public function leaderboard(): array
             {
                 $this->calls++;
 
@@ -54,19 +54,13 @@ final class LeaderboardTest extends TestCase
         $cache = new MemoryLeaderboardCache();
         $leaderboard = new \BlackTartan\FanVote\Voting\CachedLeaderboard($source, $cache);
 
-        $this->assertSame(1, $leaderboard->forCity('Glasgow')[0]['votes']);
-        $this->assertSame(1, $leaderboard->forCity('Glasgow')[0]['votes']);
+        $this->assertSame(1, $leaderboard->get()[0]['votes']);
+        $this->assertSame(1, $leaderboard->get()[0]['votes']);
         $this->assertSame(1, $source->calls);
 
-        $cache->invalidate('Aberdeen');
-        $this->assertSame(1, $leaderboard->forCity('Glasgow')[0]['votes']);
-        $this->assertSame(1, $source->calls);
-
-        $cache->invalidate('Glasgow');
-        $this->assertSame(2, $leaderboard->forCity('Glasgow')[0]['votes']);
-
-        $cache->invalidate(null);
-        $this->assertSame(3, $leaderboard->forCity('Glasgow')[0]['votes']);
+        $cache->invalidate();
+        $this->assertSame(2, $leaderboard->get()[0]['votes']);
+        $this->assertSame(2, $source->calls);
     }
 
     public function test_seed_catalog_matches_the_demo_lineup(): void

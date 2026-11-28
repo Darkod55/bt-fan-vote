@@ -1,6 +1,6 @@
 # Black Tartan Fan Vote
 
-Phase 1 of **You Pick The Lineup** for the Black Tartan site. Fans pick a Scottish city, see that city's leaderboard, and spend a shared pool of **10 votes** on artists. Nominating someone new costs one vote and adds them to every city.
+Phase 1 of **You Pick The Lineup** for the Black Tartan site. Fans see one leaderboard and spend a shared pool of **10 votes** on artists. Nominating someone new costs one vote and adds them to that board.
 
 The leaderboard is public. Voting and nominating require an email. The ten-vote cap is enforced in MySQL with a conditional `UPDATE`, not in the browser.
 
@@ -18,17 +18,19 @@ This build is a shortcode plus a REST API so it can be tried on a local WordPres
 2. Activate **Black Tartan Fan Vote**. Activation creates three tables and seeds the six demo artists at zero votes.
 3. Put `[bt_fan_vote]` on a page.
 
-The demo's starting numbers (Glasgow at 200-odd votes, and so on) were browser-only sample data. They are not imported. A new campaign starts at zero so every vote on the board is a real one.
+The demo's starting numbers were browser-only sample data. They are not imported. A new campaign starts at zero so every vote on the board is a real one.
+
+The shortcode does not paint a page background. Drop it into the dark Elementor template: copy is white, cards and the gold buttons stay readable on that background. On a desktop-width screen the title, intro, and email box sit in a sticky left column. The leaderboard and the nomination box sit on the right. Below 782px those stack into one column, title and email first, and the left column is not sticky.
 
 Deactivating the plugin does not delete votes. It only clears the leaderboard cache.
 
 ## How a fan votes
 
-1. The page loads the leaderboard for the selected city with no email.
+1. The page loads the leaderboard with no email.
 2. The fan enters an email and ticks the consent box. That opens a session.
 3. Each later visit with the same email (including Gmail dots, `+tags`, and `googlemail.com`) shows the votes they have left. Three votes earlier means seven left.
-4. A vote or a nomination spends one of the ten. The pool is for the whole campaign, across every city. At zero the API refuses both.
-5. Nominating a name that is already on the board, ignoring case and extra spaces, votes for that artist instead of adding a duplicate. A genuinely new name is stored as a fan nomination, shown in every city, with one vote in the city that nominated them.
+4. A vote or a nomination spends one of the ten. The pool is for the whole campaign. At zero the API refuses both.
+5. Nominating a name that is already on the board, ignoring case and extra spaces, votes for that artist instead of adding a duplicate. A genuinely new name is stored as a fan nomination and joins the board with one vote.
 6. An admin can hide a nomination. Hidden artists disappear from the public board and cannot take new votes. The old rows stay in the audit table.
 
 The session is an HttpOnly `SameSite=Lax` cookie named `bt_fan_vote_session`, valid for 30 days. The start-session response also includes the signed token so a non-browser client can send `X-BT-Fan-Vote-Token`. The token carries a voter id and an expiry, not the email address.
@@ -62,22 +64,20 @@ Namespace: `bt/v1`. Writing requires the WordPress REST nonce (`X-WP-Nonce`, act
 
 | Method | Route | Body / query | Result |
 | --- | --- | --- | --- |
-| `GET` | `/bt/v1/leaderboard?city=Glasgow` | `city` must be one of the six | `{ city, artists: [{ id, name, genre, votes, source }] }` |
+| `GET` | `/bt/v1/leaderboard` | — | `{ artists: [{ id, name, genre, votes, source }] }` |
 | `POST` | `/bt/v1/session` | `{ email, consent }` | Remaining votes, `verified: false`, and a `token`. Sets the cookie |
 | `GET` | `/bt/v1/session` | Cookie or `X-BT-Fan-Vote-Token` | The same balance for a returning fan |
 | `POST` | `/bt/v1/session/logout` | — | Clears the cookie |
-| `POST` | `/bt/v1/vote` | `{ artist_id, city }` | Spends one vote |
-| `POST` | `/bt/v1/nominate` | `{ name, city }` | Spends one vote. `created` is false when the name already existed |
+| `POST` | `/bt/v1/vote` | `{ artist_id }` | Spends one vote |
+| `POST` | `/bt/v1/nominate` | `{ name }` | Spends one vote. `created` is false when the name already existed |
 
-Cities: Aberdeen, Dundee, Edinburgh, Glasgow, Inverness, Perth.
-
-Leaderboard totals are cached in a transient for five minutes and deleted when a vote lands. A new artist clears every city, because they appear on all six boards. The public response is `Cache-Control: no-store`; the transient is the cache that matters.
+Leaderboard totals are cached in one transient for five minutes and deleted when a vote or nomination lands. The public response is `Cache-Control: no-store`; the transient is the cache that matters.
 
 Useful status codes: `400` validation, `401` no session, `403` bad nonce or a future human-check failure, `404` unknown or hidden artist, `409` no votes left, `429` too many new emails from one IP.
 
 ## Data model
 
-Schema version is stored in the option `bt_fan_vote_db_version` (currently `1`). `dbDelta` runs on activation and again on `plugins_loaded` if that option is missing or the voters table is gone.
+Schema version is stored in the option `bt_fan_vote_db_version` (currently `2`). `dbDelta` runs on activation and again on `plugins_loaded` if that option does not match or the voters table is gone. Version 2 removes the `city` column. `dbDelta` does not drop columns, so the upgrade also runs `ALTER TABLE ... DROP COLUMN city` when that column is still there. Existing vote rows are kept; they are no longer tied to a city.
 
 All three tables use `$wpdb->prefix` and InnoDB.
 
@@ -92,7 +92,7 @@ All three tables use `$wpdb->prefix` and InnoDB.
 
 **`{prefix}bt_fan_votes`** — one row per spend, including nominations
 
-- `voter_id`, `artist_id`, `city`
+- `voter_id`, `artist_id`
 - `status` (`counted` or, later, `pending`)
 - `is_nomination`
 - `created_at`, `expires_at` nullable
@@ -124,7 +124,7 @@ The default limit is 10. `bt_fan_vote_vote_limit` can change it; the same number
 **Fan vote** in the dashboard (administrators only):
 
 - Voter count, counted votes, and the sum of `votes_used`
-- Each artist with a total per city
+- Each artist with their vote total
 - Hide / show, which drops or restores them on the public board
 - CSV export of voters and of votes (cells that start with `=`, `+`, `-`, or `@` are prefixed so a spreadsheet does not treat them as formulas)
 - The uninstall checkbox described below
@@ -163,10 +163,10 @@ wp eval-file bin/smoke.php
 2. Add `[bt_fan_vote]` to a page. The six artists show at zero votes before any email is entered.
 3. `fan@mailinator.com` and `not-an-email` are rejected. `noreply@gmail.com` is rejected.
 4. A normal inbox plus the consent box shows "10 votes left".
-5. Vote in two different cities. Reload. The balance is 8, and both cities moved.
+5. Cast two votes. Reload. The balance is 8, and the artist total moved by two.
 6. Open a private window, enter the same address with a dot or a `+tag` if it is Gmail. The balance matches.
 7. Spend the rest of the ten votes. The next vote and the next nomination are refused, and the refused name does not appear.
-8. With a second address, nominate a new band in Perth. They show in every city, with 1 vote in Perth and 0 elsewhere. Nominating that name in a different capitalisation in Glasgow adds a Glasgow vote and does not create a second artist.
+8. With a second address, nominate a new band. They appear on the board with 1 vote. Nominating that name in a different capitalisation adds another vote and does not create a second artist.
 9. In **Fan vote**, hide that band. The public board drops them. Export both CSVs.
 10. Leave the uninstall box unchecked, delete the plugin, and confirm the tables are still there. Reinstall, tick the box, save, delete again, and confirm the tables are gone.
 

@@ -164,10 +164,10 @@ final class MemoryVoteStore implements VoteStore
 {
     public bool $failNext = false;
 
-    /** @var list<array{voter:int,artist:int,city:string,status:string,nomination:bool}> */
+    /** @var list<array{voter:int,artist:int,status:string,nomination:bool}> */
     private array $rows = [];
 
-    public function add(int $voterId, int $artistId, string $city, string $status, bool $isNomination): void
+    public function add(int $voterId, int $artistId, string $status, bool $isNomination): void
     {
         if ($this->failNext) {
             $this->failNext = false;
@@ -177,17 +177,16 @@ final class MemoryVoteStore implements VoteStore
         $this->rows[] = [
             'voter' => $voterId,
             'artist' => $artistId,
-            'city' => $city,
             'status' => $status,
             'nomination' => $isNomination,
         ];
     }
 
-    public function totalsForCity(string $city): array
+    public function totals(): array
     {
         $totals = [];
         foreach ($this->rows as $row) {
-            if ($row['city'] !== $city || $row['status'] !== 'counted') {
+            if ($row['status'] !== 'counted') {
                 continue;
             }
             $totals[$row['artist']] = ($totals[$row['artist']] ?? 0) + 1;
@@ -196,13 +195,13 @@ final class MemoryVoteStore implements VoteStore
         return $totals;
     }
 
-    public function countFor(int $artistId, string $city): int
+    public function countFor(int $artistId): int
     {
-        return $this->totalsForCity($city)[$artistId] ?? 0;
+        return $this->totals()[$artistId] ?? 0;
     }
 
     /**
-     * @return list<array{voter:int,artist:int,city:string,status:string,nomination:bool}>
+     * @return list<array{voter:int,artist:int,status:string,nomination:bool}>
      */
     public function all(): array
     {
@@ -210,7 +209,7 @@ final class MemoryVoteStore implements VoteStore
     }
 
     /**
-     * @return list<array{voter:int,artist:int,city:string,status:string,nomination:bool}>
+     * @return list<array{voter:int,artist:int,status:string,nomination:bool}>
      */
     public function export(): array
     {
@@ -218,7 +217,7 @@ final class MemoryVoteStore implements VoteStore
     }
 
     /**
-     * @param list<array{voter:int,artist:int,city:string,status:string,nomination:bool}> $rows
+     * @param list<array{voter:int,artist:int,status:string,nomination:bool}> $rows
      */
     public function import(array $rows): void
     {
@@ -228,30 +227,25 @@ final class MemoryVoteStore implements VoteStore
 
 final class MemoryLeaderboardCache implements LeaderboardCache
 {
-    /** @var array<string,array<int,mixed>> */
-    private array $items = [];
+    /** @var list<array<string,mixed>>|null */
+    private ?array $rows = null;
 
-    /** @var list<string|null> */
-    public array $invalidated = [];
+    public int $invalidations = 0;
 
-    public function get(string $city): ?array
+    public function get(): ?array
     {
-        return $this->items[$city] ?? null;
+        return $this->rows;
     }
 
-    public function put(string $city, array $rows): void
+    public function put(array $rows): void
     {
-        $this->items[$city] = $rows;
+        $this->rows = $rows;
     }
 
-    public function invalidate(?string $city): void
+    public function invalidate(): void
     {
-        $this->invalidated[] = $city;
-        if ($city === null) {
-            $this->items = [];
-            return;
-        }
-        unset($this->items[$city]);
+        $this->invalidations++;
+        $this->rows = null;
     }
 }
 

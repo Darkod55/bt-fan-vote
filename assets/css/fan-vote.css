@@ -8,9 +8,8 @@
     --bt-line: #333333;
     --bt-field: #111111;
     font-family: Inter, system-ui, Arial, sans-serif;
-    background: #101010;
-    color: var(--bt-ink);
-    border-radius: 18px;
+    background: transparent;
+    color: #fff;
     box-sizing: border-box;
 }
 
@@ -20,10 +19,16 @@
     box-sizing: border-box;
 }
 
-.bt-fan-vote-wrap {
-    max-width: 850px;
-    margin: 0 auto;
-    padding: 28px 18px 32px;
+.bt-fan-vote-layout {
+    display: grid;
+    grid-template-columns: minmax(240px, 380px) minmax(0, 1fr);
+    gap: 28px 40px;
+    align-items: start;
+}
+
+.bt-fan-vote-intro {
+    position: sticky;
+    top: 24px;
 }
 
 .bt-fan-vote header {
@@ -50,6 +55,13 @@
     white-space: nowrap;
 }
 
+.bt-fan-vote h1,
+.bt-fan-vote h2,
+.bt-fan-vote .bt-name,
+.bt-fan-vote label {
+    color: #fff;
+}
+
 .bt-fan-vote h1 {
     font-size: clamp(34px, 7vw, 65px);
     line-height: 1;
@@ -72,8 +84,9 @@
     text-transform: uppercase;
 }
 
-.bt-fan-vote p {
-    color: var(--bt-muted);
+.bt-fan-vote p,
+.bt-fan-vote .bt-meta {
+    color: #fff;
     line-height: 1.5;
 }
 
@@ -101,7 +114,7 @@
     letter-spacing: 0;
     font-weight: 500;
     text-transform: none;
-    color: var(--bt-muted);
+    color: #fff;
     margin: 12px 0;
 }
 
@@ -215,7 +228,7 @@
 }
 
 .bt-fan-vote .bt-meta {
-    color: var(--bt-muted);
+    color: #fff;
     margin: 0 0 8px;
 }
 
@@ -228,6 +241,16 @@
 .bt-fan-vote input:focus-visible {
     outline: 2px solid var(--bt-gold);
     outline-offset: 2px;
+}
+
+@media (max-width: 782px) {
+    .bt-fan-vote-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .bt-fan-vote-intro {
+        position: static;
+    }
 }
 
 @media (max-width: 480px) {

@@ -7,7 +7,6 @@
 
     var token = '';
     var session = null;
-    var city = config.cities[0] || 'Aberdeen';
     var busy = false;
 
     function format(template, values) {
@@ -15,14 +14,6 @@
             var value = values[Number(index) - 1];
             return value === undefined || value === null ? '' : String(value);
         });
-    }
-
-    function withQuery(url, params) {
-        var target = new URL(url, window.location.origin);
-        Object.keys(params).forEach(function (key) {
-            target.searchParams.set(key, params[key]);
-        });
-        return target.toString();
     }
 
     function api(url, options) {
@@ -71,8 +62,11 @@
 
     function shell() {
         root.textContent = '';
-        var wrap = document.createElement('div');
-        wrap.className = 'bt-fan-vote-wrap';
+        var layout = document.createElement('div');
+        layout.className = 'bt-fan-vote-layout';
+
+        var introCol = document.createElement('div');
+        introCol.className = 'bt-fan-vote-intro';
 
         var header = document.createElement('header');
         var eyebrow = document.createElement('span');
@@ -96,37 +90,21 @@
         gate.className = 'bt-panel';
         gate.setAttribute('data-gate', '');
 
-        var cityPanel = document.createElement('div');
-        cityPanel.className = 'bt-panel';
-        var cityLabel = document.createElement('label');
-        cityLabel.htmlFor = 'bt-fan-vote-city';
-        cityLabel.textContent = config.i18n.cityLabel;
-        var select = document.createElement('select');
-        select.id = 'bt-fan-vote-city';
-        config.cities.forEach(function (name) {
-            var option = document.createElement('option');
-            option.value = name;
-            option.textContent = name;
-            if (name === city) {
-                option.selected = true;
-            }
-            select.append(option);
-        });
-        select.addEventListener('change', function () {
-            city = select.value;
-            setStatus('');
-            loadBoard();
-        });
-        cityPanel.append(cityLabel, select);
-
-        var heading = document.createElement('h2');
-        heading.setAttribute('data-heading', '');
-        var list = document.createElement('div');
-        list.setAttribute('data-artists', '');
         var status = document.createElement('div');
         status.className = 'bt-status';
         status.setAttribute('data-status', '');
         status.setAttribute('aria-live', 'polite');
+
+        introCol.append(header, title, intro, gate, status);
+
+        var boardCol = document.createElement('div');
+        boardCol.className = 'bt-fan-vote-board';
+
+        var heading = document.createElement('h2');
+        heading.setAttribute('data-heading', '');
+        heading.textContent = config.i18n.heading;
+        var list = document.createElement('div');
+        list.setAttribute('data-artists', '');
 
         var nominate = document.createElement('div');
         nominate.className = 'bt-panel';
@@ -153,8 +131,9 @@
         });
         nominate.append(nominateTitle, nominateHelp, form);
 
-        wrap.append(header, title, intro, gate, cityPanel, heading, list, status, nominate);
-        root.append(wrap);
+        boardCol.append(heading, list, nominate);
+        layout.append(introCol, boardCol);
+        root.append(layout);
         renderGate();
     }
 
@@ -235,7 +214,7 @@
         if (!heading || !list) {
             return;
         }
-        heading.textContent = format(config.i18n.heading, [payload.city || city]);
+        heading.textContent = config.i18n.heading;
         list.textContent = '';
         var artists = payload.artists || [];
         var max = 1;
@@ -276,7 +255,7 @@
     }
 
     function loadBoard() {
-        return api(withQuery(config.endpoints.leaderboard, { city: city })).then(function (payload) {
+        return api(config.endpoints.leaderboard).then(function (payload) {
             renderBoard(payload);
         }).catch(function (error) {
             setStatus(error.message || config.i18n.failed);
@@ -343,10 +322,10 @@
         syncButtons();
         api(config.endpoints.vote, {
             method: 'POST',
-            body: { artist_id: artistId, city: city }
+            body: { artist_id: artistId }
         }).then(function (payload) {
             applyRemaining(Number(payload.votes_remaining));
-            setStatus(format(config.i18n.voted, [payload.artist_name || artistName, payload.city || city]));
+            setStatus(format(config.i18n.voted, [payload.artist_name || artistName]));
             return loadBoard();
         }).catch(function (error) {
             if (error.payload && error.payload.data && typeof error.payload.data.votes_remaining === 'number') {
@@ -367,11 +346,11 @@
         syncButtons();
         api(config.endpoints.nominate, {
             method: 'POST',
-            body: { name: name, city: city }
+            body: { name: name }
         }).then(function (payload) {
             applyRemaining(Number(payload.votes_remaining));
             var template = payload.created ? config.i18n.nominated : config.i18n.existing;
-            setStatus(format(template, [payload.artist_name || name, payload.city || city]));
+            setStatus(format(template, [payload.artist_name || name]));
             return loadBoard();
         }).catch(function (error) {
             if (error.payload && error.payload.data && typeof error.payload.data.votes_remaining === 'number') {

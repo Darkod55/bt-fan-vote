@@ -48,15 +48,14 @@ final class Schema
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   voter_id bigint(20) unsigned NOT NULL,
   artist_id bigint(20) unsigned NOT NULL,
-  city varchar(32) NOT NULL,
   status varchar(20) NOT NULL DEFAULT 'counted',
   is_nomination tinyint(1) NOT NULL DEFAULT 0,
   created_at datetime NOT NULL,
   expires_at datetime NULL DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY voter_id (voter_id),
-  KEY artist_city (artist_id, city),
-  KEY city_status (city, status)
+  KEY artist_id (artist_id),
+  KEY status (status)
 )",
             "CREATE TABLE {$artists} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

@@ -25,6 +25,7 @@ final class SchemaTest extends TestCase
         $this->assertStringContainsString('CREATE TABLE wp_bt_fan_votes', $sql);
         $this->assertStringContainsString('voter_id', $sql);
         $this->assertStringContainsString('artist_id', $sql);
+        $this->assertStringNotContainsString('city varchar', $sql);
         $this->assertStringContainsString('expires_at', $sql);
         $this->assertStringContainsString('is_nomination', $sql);
 

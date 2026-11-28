@@ -34,9 +34,7 @@ foreach (['bt_fan_voters', 'bt_fan_votes', 'bt_fan_artists'] as $suffix) {
 delete_option('bt_fan_vote_db_version');
 delete_option('bt_fan_vote_settings');
 
-foreach (['Aberdeen', 'Dundee', 'Edinburgh', 'Glasgow', 'Inverness', 'Perth'] as $city) {
-    delete_transient('bt_fv_lb_' . md5($city));
-}
+delete_transient('bt_fv_lb');
 
 $transient = $wpdb->esc_like('_transient_bt_fv_') . '%';
 $timeout = $wpdb->esc_like('_transient_timeout_bt_fv_') . '%';

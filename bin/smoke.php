@@ -6,7 +6,7 @@
  *   wp eval-file bin/smoke.php
  *
  * The script registers a couple of Gmail addresses, spends the ten-vote
- * allowance across cities, refuses the next vote, and checks nominations.
+ * allowance, refuses the next vote, and checks nominations.
  */
 
 if (!defined('ABSPATH')) {
@@ -90,9 +90,15 @@ bt_smoke_assert(is_string($engine) && strcasecmp($engine, 'InnoDB') === 0, 'vote
 $seedCount = (int) $wpdb->get_var("SELECT COUNT(*) FROM `{$artists}` WHERE source = 'seed'");
 bt_smoke_assert($seedCount === 6, 'six demo artists are seeded');
 
-$public = bt_smoke_request('GET', '/bt/v1/leaderboard', ['city' => 'Glasgow'], $nonce);
+$cityColumn = $wpdb->get_var($wpdb->prepare("SHOW COLUMNS FROM `{$votes}` LIKE %s", 'city'));
+bt_smoke_assert($cityColumn === null, 'votes are not stored against a city');
+
+$public = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
 bt_smoke_assert($public->get_status() === 200, 'leaderboard is public');
-bt_smoke_assert(count($public->get_data()['artists'] ?? []) === 6, 'public board lists the seeded artists');
+$publicNames = array_column($public->get_data()['artists'] ?? [], 'name');
+foreach (['Biffy Clyro', 'Lewis Capaldi', 'Paolo Nutini', 'Calvin Harris', 'The Snuts', 'Amy Macdonald'] as $seedName) {
+    bt_smoke_assert(in_array($seedName, $publicNames, true), $seedName . ' is on the board');
+}
 
 $started = bt_smoke_request('POST', '/bt/v1/session', [
     'email' => $dotted,
@@ -119,22 +125,19 @@ $voterRows = (int) $wpdb->get_var($wpdb->prepare(
 ));
 bt_smoke_assert($voterRows === 1, 'dotted Gmail and googlemail share one row');
 
-$cities = ['Glasgow', 'Glasgow', 'Glasgow', 'Glasgow', 'Edinburgh', 'Edinburgh', 'Edinburgh', 'Aberdeen', 'Aberdeen', 'Aberdeen'];
 $artistId = (int) $wpdb->get_var("SELECT id FROM `{$artists}` WHERE name_key = 'biffy clyro'");
 bt_smoke_assert($artistId > 0, 'Biffy Clyro was seeded');
 
-foreach ($cities as $index => $city) {
+for ($index = 0; $index < 10; $index++) {
     $vote = bt_smoke_request('POST', '/bt/v1/vote', [
         'artist_id' => $artistId,
-        'city' => $city,
     ], $nonce, $token);
-    bt_smoke_assert($vote->get_status() === 200, 'vote ' . ($index + 1) . ' in ' . $city . ' is accepted');
+    bt_smoke_assert($vote->get_status() === 200, 'vote ' . ($index + 1) . ' is accepted');
     bt_smoke_assert((int) ($vote->get_data()['votes_remaining'] ?? -1) === 9 - $index, 'remaining after vote ' . ($index + 1));
 }
 
 $blocked = bt_smoke_request('POST', '/bt/v1/vote', [
     'artist_id' => $artistId,
-    'city' => 'Dundee',
 ], $nonce, $token);
 bt_smoke_assert($blocked->get_status() === 409, 'eleventh vote is refused');
 bt_smoke_assert(($blocked->get_data()['code'] ?? '') === 'bt_exhausted', 'eleventh vote reports exhausted');
@@ -151,7 +154,6 @@ bt_smoke_assert($used === 10 && $cast === 10, 'votes_used matches the audit rows
 
 $tooMany = bt_smoke_request('POST', '/bt/v1/nominate', [
     'name' => 'Should Not Appear',
-    'city' => 'Perth',
 ], $nonce, $token);
 bt_smoke_assert($tooMany->get_status() === 409, 'a nomination also stops at ten votes');
 bt_smoke_assert(
@@ -170,34 +172,25 @@ $fresh = bt_smoke_request('POST', '/bt/v1/session', [
 bt_smoke_assert($fresh->get_status() === 200, 'second voter can start a session');
 $freshToken = (string) ($fresh->get_data()['token'] ?? '');
 
+$nominee = 'Wave ' . $uniq;
 $created = bt_smoke_request('POST', '/bt/v1/nominate', [
-    'name' => '  The Ninth Wave  ',
-    'city' => 'Perth',
+    'name' => '  ' . $nominee . '  ',
 ], $nonce, $freshToken);
 bt_smoke_assert($created->get_status() === 200, 'nomination is accepted');
 bt_smoke_assert(($created->get_data()['created'] ?? null) === true, 'new artist is created');
 bt_smoke_assert((int) ($created->get_data()['votes_remaining'] ?? -1) === 9, 'nomination spends one vote');
 
-$perth = bt_smoke_request('GET', '/bt/v1/leaderboard', ['city' => 'Perth'], $nonce);
-$aberdeen = bt_smoke_request('GET', '/bt/v1/leaderboard', ['city' => 'Aberdeen'], $nonce);
-$perthVotes = null;
-$aberdeenVotes = null;
-foreach ($perth->get_data()['artists'] as $row) {
-    if (($row['name'] ?? '') === 'The Ninth Wave') {
-        $perthVotes = (int) $row['votes'];
+$board = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
+$nomineeVotes = null;
+foreach ($board->get_data()['artists'] as $row) {
+    if (($row['name'] ?? '') === $nominee) {
+        $nomineeVotes = (int) $row['votes'];
     }
 }
-foreach ($aberdeen->get_data()['artists'] as $row) {
-    if (($row['name'] ?? '') === 'The Ninth Wave') {
-        $aberdeenVotes = (int) $row['votes'];
-    }
-}
-bt_smoke_assert($perthVotes === 1, 'nominee has one vote in the nominating city');
-bt_smoke_assert($aberdeenVotes === 0, 'nominee is listed in every other city with zero');
+bt_smoke_assert($nomineeVotes === 1, 'nominee joins the single leaderboard with one vote');
 
 $existing = bt_smoke_request('POST', '/bt/v1/nominate', [
     'name' => 'biffy CLYRO',
-    'city' => 'Inverness',
 ], $nonce, $freshToken);
 bt_smoke_assert($existing->get_status() === 200, 'existing name can be nominated');
 bt_smoke_assert(($existing->get_data()['created'] ?? null) === false, 'existing name does not duplicate the artist');
@@ -205,12 +198,12 @@ bt_smoke_assert((int) ($existing->get_data()['artist_id'] ?? 0) === $artistId, '
 
 $ninthId = (int) ($created->get_data()['artist_id'] ?? 0);
 $wpdb->update($artists, ['status' => 'hidden'], ['id' => $ninthId], ['%s'], ['%d']);
-(new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate(null);
-$afterHide = bt_smoke_request('GET', '/bt/v1/leaderboard', ['city' => 'Perth'], $nonce);
+(new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate();
+$afterHide = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
 $visible = array_column($afterHide->get_data()['artists'], 'name');
-bt_smoke_assert(!in_array('The Ninth Wave', $visible, true), 'hidden nominee leaves the public board');
+bt_smoke_assert(!in_array($nominee, $visible, true), 'hidden nominee leaves the public board');
 
 $wpdb->update($artists, ['status' => 'published'], ['id' => $ninthId], ['%s'], ['%d']);
-(new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate(null);
+(new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate();
 
 echo "Smoke test passed.\n";

@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace BlackTartan\FanVote\Voting;
 
 use BlackTartan\FanVote\Artists\ArtistNames;
-use BlackTartan\FanVote\Cities;
 
 defined('ABSPATH') || exit;
 
 /**
- * Campaign rules: 10 votes total, shared by every city. A nomination spends one.
+ * Campaign rules: 10 votes total for the whole lineup. A nomination spends one.
  *
  * The slot is taken with consumeSlot() inside a transaction, and the vote row
  * is inserted before commit. A failed insert throws, the unit of work rolls
@@ -38,32 +37,24 @@ final class VoteService
         return $this->limit;
     }
 
-    public function cast(int $voterId, int $artistId, string $city, string $status = 'counted'): VoteResult
+    public function cast(int $voterId, int $artistId, string $status = 'counted'): VoteResult
     {
-        $canonical = Cities::canonicalize($city);
-        if ($canonical === null) {
-            return $this->refuse('bad_city', $voterId);
-        }
         if (!in_array($status, self::STATUSES, true)) {
             return $this->refuse('bad_status', $voterId);
         }
 
         $result = $this->unitOfWork->transaction(
-            fn (): VoteResult => $this->castInside($voterId, $artistId, $canonical, $status)
+            fn (): VoteResult => $this->castInside($voterId, $artistId, $status)
         );
         if ($result->ok) {
-            $this->cache->invalidate($canonical);
+            $this->cache->invalidate();
         }
 
         return $result;
     }
 
-    public function nominate(int $voterId, string $name, string $city, string $status = 'counted'): VoteResult
+    public function nominate(int $voterId, string $name, string $status = 'counted'): VoteResult
     {
-        $canonical = Cities::canonicalize($city);
-        if ($canonical === null) {
-            return $this->refuse('bad_city', $voterId);
-        }
         if (!in_array($status, self::STATUSES, true)) {
             return $this->refuse('bad_status', $voterId);
         }
@@ -75,16 +66,16 @@ final class VoteService
         $key = ArtistNames::key($clean);
 
         $result = $this->unitOfWork->transaction(
-            fn (): VoteResult => $this->nominateInside($voterId, $clean, $key, $canonical, $status)
+            fn (): VoteResult => $this->nominateInside($voterId, $clean, $key, $status)
         );
         if ($result->ok) {
-            $this->cache->invalidate($result->createdArtist ? null : $canonical);
+            $this->cache->invalidate();
         }
 
         return $result;
     }
 
-    private function castInside(int $voterId, int $artistId, string $city, string $status): VoteResult
+    private function castInside(int $voterId, int $artistId, string $status): VoteResult
     {
         $voter = $this->voters->findById($voterId);
         if ($voter === null) {
@@ -104,7 +95,7 @@ final class VoteService
             return VoteResult::fail('exhausted', 0);
         }
 
-        $this->votes->add($voterId, $artistId, $city, $status, false);
+        $this->votes->add($voterId, $artistId, $status, false);
 
         return VoteResult::ok($this->limit - $used, $artistId, false);
     }
@@ -113,7 +104,6 @@ final class VoteService
         int $voterId,
         string $name,
         string $key,
-        string $city,
         string $status,
     ): VoteResult {
         $voter = $this->voters->findById($voterId);
@@ -155,7 +145,7 @@ final class VoteService
             throw new \RuntimeException('Artist is not open for votes.');
         }
 
-        $this->votes->add($voterId, $existing->id, $city, $status, $created);
+        $this->votes->add($voterId, $existing->id, $status, $created);
 
         return VoteResult::ok($this->limit - $used, $existing->id, $created);
     }

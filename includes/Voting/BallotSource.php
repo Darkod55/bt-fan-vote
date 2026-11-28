@@ -6,10 +6,10 @@ namespace BlackTartan\FanVote\Voting;
 
 defined('ABSPATH') || exit;
 
-interface CityBallotSource
+interface BallotSource
 {
     /**
      * @return list<array{id:int,name:string,genre:string,votes:int,source:string}>
      */
-    public function forCity(string $city): array;
+    public function leaderboard(): array;
 }
