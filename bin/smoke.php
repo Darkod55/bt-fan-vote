@@ -205,6 +205,11 @@ bt_smoke_assert(
 $returned = bt_smoke_request('GET', '/bt/v1/session', [], $nonce, $token);
 bt_smoke_assert($returned->get_status() === 200, 'returning token loads the session');
 bt_smoke_assert((int) ($returned->get_data()['votes_remaining'] ?? -1) === 0, 'returning voter sees zero votes left');
+$mine = $returned->get_data()['your_votes'] ?? [];
+bt_smoke_assert(
+    is_array($mine) && count($mine) === 1 && ($mine[0]['name'] ?? '') === 'Biffy Clyro' && (int) ($mine[0]['votes'] ?? 0) === 10,
+    'session lists only this voter\'s votes'
+);
 
 $freshRaw = bt_smoke_request_link($nominator, true, $nonce);
 $freshToken = bt_smoke_verify($freshRaw, $nonce);
@@ -239,6 +244,15 @@ $wpdb->update($artists, ['status' => 'hidden'], ['id' => $ninthId], ['%s'], ['%d
 $afterHide = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
 $visible = array_column($afterHide->get_data()['artists'], 'name');
 bt_smoke_assert(!in_array($nominee, $visible, true), 'hidden nominee leaves the public board');
+$hiddenHistory = bt_smoke_request('GET', '/bt/v1/session', [], $nonce, $freshToken);
+$hiddenRow = null;
+foreach ($hiddenHistory->get_data()['your_votes'] ?? [] as $row) {
+    if ((int) ($row['artist_id'] ?? 0) === $ninthId) {
+        $hiddenRow = $row;
+    }
+}
+bt_smoke_assert(is_array($hiddenRow) && ($hiddenRow['hidden'] ?? false) === true && ($hiddenRow['name'] ?? 'x') === '', 'hidden artist name is omitted from your votes');
+bt_smoke_assert(($hiddenRow['nominated'] ?? false) === true, 'nomination is marked on your votes');
 
 $wpdb->update($artists, ['status' => 'published'], ['id' => $ninthId], ['%s'], ['%d']);
 (new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate();

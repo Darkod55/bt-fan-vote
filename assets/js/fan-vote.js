@@ -217,8 +217,53 @@
                 setStatus('');
             });
         });
-        gate.append(meta, logout);
+        gate.append(meta, renderYourVotes(session.your_votes || []), logout);
         syncButtons();
+    }
+
+    function renderYourVotes(rows) {
+        var wrap = document.createElement('div');
+        wrap.className = 'bt-your-votes';
+        var label = document.createElement('p');
+        label.className = 'bt-your-votes-label';
+        label.textContent = config.i18n.yourVotes;
+        wrap.append(label);
+        if (!rows || !rows.length) {
+            var empty = document.createElement('p');
+            empty.className = 'bt-your-votes-empty';
+            empty.textContent = config.i18n.noVotesYet;
+            wrap.append(empty);
+            return wrap;
+        }
+        var list = document.createElement('ul');
+        rows.forEach(function (row) {
+            var item = document.createElement('li');
+            var name = row.hidden ? config.i18n.hiddenArtist : (row.name || config.i18n.hiddenArtist);
+            item.textContent = format(config.i18n.voteLine, [name, String(row.votes || 0)]);
+            if (row.nominated) {
+                var mark = document.createElement('span');
+                mark.className = 'bt-nominated';
+                mark.textContent = ' ' + config.i18n.nominatedMark;
+                item.append(mark);
+            }
+            list.append(item);
+        });
+        wrap.append(list);
+        return wrap;
+    }
+
+    function refreshMine() {
+        return api(config.endpoints.session).then(function (payload) {
+            if (!session || !payload || !payload.verified) {
+                return null;
+            }
+            session.votes_remaining = Number(payload.votes_remaining);
+            session.your_votes = payload.your_votes || [];
+            renderGate();
+            return payload;
+        }).catch(function () {
+            return null;
+        });
     }
 
     function renderInbox(gate) {
@@ -347,7 +392,8 @@
             email: payload.email,
             votes_remaining: Number(payload.votes_remaining),
             limit: Number(payload.limit || config.limit),
-            verified: true
+            verified: true,
+            your_votes: payload.your_votes || []
         };
         if (payload.token) {
             token = payload.token;
@@ -420,7 +466,9 @@
         }).then(function (payload) {
             applyRemaining(Number(payload.votes_remaining));
             setStatus(format(config.i18n.voted, [payload.artist_name || artistName]));
-            return loadBoard();
+            return refreshMine().then(function () {
+                return loadBoard();
+            });
         }).catch(function (error) {
             if (error.payload && error.payload.data && typeof error.payload.data.votes_remaining === 'number') {
                 applyRemaining(error.payload.data.votes_remaining);
@@ -445,7 +493,9 @@
             applyRemaining(Number(payload.votes_remaining));
             var template = payload.created ? config.i18n.nominated : config.i18n.existing;
             setStatus(format(template, [payload.artist_name || name]));
-            return loadBoard();
+            return refreshMine().then(function () {
+                return loadBoard();
+            });
         }).catch(function (error) {
             if (error.payload && error.payload.data && typeof error.payload.data.votes_remaining === 'number') {
                 applyRemaining(error.payload.data.votes_remaining);

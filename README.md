@@ -101,7 +101,7 @@ Namespace: `bt/v1`. Writing requires the WordPress REST nonce (`X-WP-Nonce`, act
 | `GET` | `/bt/v1/leaderboard` | — | `{ artists: [{ id, name, genre, votes, source }] }` |
 | `POST` | `/bt/v1/session` | `{ email, consent, return_url }` | Verified address: the session, remaining votes, and a token. New or unverified address: `{ status: "check_inbox", sent, retry_after }`. Limited to 30 attempts an hour per IP |
 | `POST` | `/bt/v1/verify` | `{ token }` | Consumes a magic link, sets the cookie, and returns the verified session. The email link itself is `/?bt_fv_token=`, which redirects here in the browser |
-| `GET` | `/bt/v1/session` | Cookie or `X-BT-Fan-Vote-Token` | The balance for a verified returning fan. Unverified cookies are refused |
+| `GET` | `/bt/v1/session` | Cookie or `X-BT-Fan-Vote-Token` | The balance for the signed-in voter, plus `your_votes` (artist, count, nominated, hidden). Only that voter. Unverified cookies are refused |
 | `POST` | `/bt/v1/session/logout` | — | Clears the cookie |
 | `POST` | `/bt/v1/vote` | `{ artist_id }` | Spends one vote |
 | `POST` | `/bt/v1/nominate` | `{ name }` | Spends one vote. `created` is false when the name already existed |

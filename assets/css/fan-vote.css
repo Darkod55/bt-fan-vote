@@ -261,6 +261,32 @@
     margin: 0 0 0.5em;
 }
 
+.bt-fan-vote .bt-your-votes {
+    margin: 0.75em 0 1em;
+    color: var(--bt-fv-text);
+    font-size: 0.85em;
+}
+
+.bt-fan-vote .bt-your-votes-label,
+.bt-fan-vote .bt-your-votes-empty {
+    margin: 0 0 0.35em;
+    color: var(--bt-fv-text);
+}
+
+.bt-fan-vote .bt-your-votes ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.bt-fan-vote .bt-your-votes li {
+    margin: 0.2em 0;
+}
+
+.bt-fan-vote .bt-nominated {
+    color: var(--bt-fv-accent);
+}
+
 .bt-fan-vote button:focus-visible,
 .bt-fan-vote input:focus-visible {
     outline: 2px solid var(--bt-fv-accent);

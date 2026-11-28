@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BlackTartan\FanVote\Rest;
 
+use BlackTartan\FanVote\Database\VoterHistory;
 use BlackTartan\FanVote\Http\IpHasher;
 use BlackTartan\FanVote\Http\NoCache;
 use BlackTartan\FanVote\Http\SessionCookie;
@@ -430,6 +431,7 @@ final class RestController
             'limit' => $this->limit,
             'verified' => $voter->verifiedAt !== null,
             'created' => $created,
+            'your_votes' => (new VoterHistory())->forVoter($voter->id),
         ];
         if ($token !== null) {
             $data['token'] = $token;

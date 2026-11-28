@@ -3,7 +3,7 @@
 /**
  * Plugin Name:       Black Tartan Fan Vote
  * Description:       Shared fan voting for You Pick The Lineup. Each email gets ten votes for the campaign.
- * Version:           0.3.1
+ * Version:           0.3.2
  * Requires at least: 6.2
  * Requires PHP:      8.1
  * Author:            Black Tartan
@@ -18,7 +18,7 @@ declare(strict_types=1);
 
 defined('ABSPATH') || exit;
 
-define('BT_FAN_VOTE_VERSION', '0.3.1');
+define('BT_FAN_VOTE_VERSION', '0.3.2');
 define('BT_FAN_VOTE_DB_VERSION', '3');
 define('BT_FAN_VOTE_FILE', __FILE__);
 define('BT_FAN_VOTE_DIR', plugin_dir_path(__FILE__));
