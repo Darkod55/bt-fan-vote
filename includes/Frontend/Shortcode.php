@@ -106,7 +106,7 @@ final class Shortcode
                 'voteCount' => __('1 vote', 'bt-fan-vote'),
                 'votesCount' => __('%1$s votes', 'bt-fan-vote'),
                 'missing' => __('Missing someone?', 'bt-fan-vote'),
-                'nominateHelp' => __('Nominate an artist who is not listed. A new name waits for review before it appears, and you get an email when it is approved. Nominating someone already listed just votes for them.', 'bt-fan-vote'),
+                'nominateHelp' => __('Nominate an artist who is not listed. A new name does not use one of your votes. It waits for review, and starts with five votes when it is approved. Nominating someone already listed just votes for them.', 'bt-fan-vote'),
                 'nominatePlaceholder' => __('Enter artist or band name', 'bt-fan-vote'),
                 'nominate' => __('+ Nominate artist', 'bt-fan-vote'),
                 'needEmail' => __('Enter your email to vote.', 'bt-fan-vote'),

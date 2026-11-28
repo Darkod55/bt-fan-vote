@@ -31,6 +31,14 @@ final class LeaderboardTest extends TestCase
         $this->assertSame('Fan nomination', $rows[2]['genre']);
     }
 
+    public function test_an_approved_nomination_opens_with_its_seed_votes(): void
+    {
+        $artist = new Artist(4, 'Local Band', 'local band', 'Fan nomination', 'published', 'nomination', 9, null, 5);
+        $rows = (new Leaderboard())->compose([$artist], [4 => 2]);
+
+        $this->assertSame(7, $rows[0]['votes']);
+    }
+
     public function test_cache_serves_the_board_until_it_is_invalidated(): void
     {
         require_once __DIR__ . '/Support/MemoryStores.php';

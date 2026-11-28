@@ -36,6 +36,7 @@ final class SchemaTest extends TestCase
         $this->assertStringContainsString('name_key', $sql);
         $this->assertStringContainsString('nominated_by', $sql);
         $this->assertStringContainsString('page_url', $sql);
+        $this->assertStringContainsString('seed_votes', $sql);
         $this->assertStringContainsString('PRIMARY KEY  (', $sql);
     }
 }

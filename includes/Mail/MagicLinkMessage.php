@@ -30,7 +30,7 @@ final class MagicLinkMessage
             . '<tr><td style="color:#ffb51b;font-size:12px;letter-spacing:2px;font-weight:700;">' . $safeName . '</td></tr>'
             . '<tr><td style="font-size:28px;line-height:1.2;font-weight:700;padding:16px 0 8px;">Confirm your email to vote.</td></tr>'
             . '<tr><td style="color:#ddd;line-height:1.5;padding-bottom:24px;">The link works once and expires in about 45 minutes. It will bring you back to the lineup page.</td></tr>'
-            . '<tr><td><a href="' . $safeUrl . '" style="display:inline-block;background:#ffb51b;color:#111;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px;">Confirm and vote</a></td></tr>'
+            . '<tr><td><a href="' . $safeUrl . '" style="display:inline-block;background:#ffb51b;color:#111;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:0;">Confirm and vote</a></td></tr>'
             . '<tr><td style="color:#aaa;font-size:13px;line-height:1.5;padding-top:24px;">Or copy this link:<br><a href="' . $safeUrl . '" style="color:#ffb51b;">' . $safeUrl . '</a></td></tr>'
             . '<tr><td style="color:#888;font-size:12px;padding-top:24px;">If you did not ask for this, you can ignore the email.</td></tr>'
             . '</table></td></tr></table></body></html>';

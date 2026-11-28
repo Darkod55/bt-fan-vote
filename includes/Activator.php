@@ -51,6 +51,7 @@ final class Activator
 
         self::dropLegacyCityColumn();
         self::addPageUrlColumn();
+        self::addSeedVotesColumn();
         self::rekeyArtists();
 
         $charset = $wpdb->get_charset_collate();
@@ -160,6 +161,33 @@ final class Activator
         }
 
         $wpdb->query("ALTER TABLE `{$table}` ADD COLUMN `page_url` varchar(500) NOT NULL DEFAULT '' AFTER `nominated_by`");
+    }
+
+    /**
+     * Schema 6 stores the opening tally given to a nomination when it is approved.
+     */
+    private static function addSeedVotesColumn(): void
+    {
+        global $wpdb;
+
+        $table = $wpdb->prefix . 'bt_fan_artists';
+        $like = $wpdb->esc_like($table);
+        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
+        if (!is_string($found) || $found === '') {
+            return;
+        }
+
+        $columns = $wpdb->get_results("SHOW COLUMNS FROM `{$table}`", ARRAY_A);
+        if (!is_array($columns)) {
+            return;
+        }
+        foreach ($columns as $column) {
+            if (is_array($column) && ($column['Field'] ?? '') === 'seed_votes') {
+                return;
+            }
+        }
+
+        $wpdb->query("ALTER TABLE `{$table}` ADD COLUMN `seed_votes` smallint(5) unsigned NOT NULL DEFAULT 0 AFTER `page_url`");
     }
 
     /**

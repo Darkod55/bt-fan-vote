@@ -30,7 +30,7 @@ final class ApprovalMessage
             . '<tr><td style="color:#ffb51b;font-size:12px;letter-spacing:2px;font-weight:700;">' . $safeName . '</td></tr>'
             . '<tr><td style="font-size:28px;line-height:1.2;font-weight:700;padding:16px 0 8px;">' . $safeArtist . ' is on the lineup.</td></tr>'
             . '<tr><td style="color:#ddd;line-height:1.5;padding-bottom:24px;">Your vote counts. Open the page to see where they sit.</td></tr>'
-            . '<tr><td><a href="' . $safeUrl . '" style="display:inline-block;background:#ffb51b;color:#111;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px;">See the lineup</a></td></tr>'
+            . '<tr><td><a href="' . $safeUrl . '" style="display:inline-block;background:#ffb51b;color:#111;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:0;">See the lineup</a></td></tr>'
             . '<tr><td style="color:#aaa;font-size:13px;line-height:1.5;padding-top:24px;">Or copy this link:<br><a href="' . $safeUrl . '" style="color:#ffb51b;">' . $safeUrl . '</a></td></tr>'
             . '</table></td></tr></table></body></html>';
     }

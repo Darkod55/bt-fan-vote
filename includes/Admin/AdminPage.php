@@ -11,6 +11,7 @@ use BlackTartan\FanVote\Database\TableNames;
 use BlackTartan\FanVote\Mail\ApprovalMailer;
 use BlackTartan\FanVote\Mail\DigestRecipient;
 use BlackTartan\FanVote\Mail\DigestSchedule;
+use BlackTartan\FanVote\Voting\ApprovedSeed;
 use BlackTartan\FanVote\Voting\Artist;
 use BlackTartan\FanVote\Voting\LeaderboardCache;
 
@@ -180,7 +181,8 @@ final class AdminPage
                 echo '</td>';
                 echo '<td>' . esc_html($status) . '</td>';
                 echo '<td>' . esc_html((string) $artist['source']) . '</td>';
-                echo '<td>' . esc_html((string) ($totals[$id] ?? 0)) . '</td>';
+                $shownVotes = (int) ($totals[$id] ?? 0) + (int) ($artist['seed_votes'] ?? 0);
+                echo '<td>' . esc_html((string) $shownVotes) . '</td>';
                 echo '<td>';
                 if ($status === 'review') {
                     $this->statusButton($id, 'published', __('Approve', 'bt-fan-vote'), 'button button-primary');
@@ -274,6 +276,8 @@ final class AdminPage
 
         $args = [];
         if ($previous === 'review' && $status === 'published') {
+            ApprovedSeed::grant($wpdb, $tables->artists(), $artistId);
+            $this->cache->invalidate();
             $sent = (new ApprovalMailer())->notify($artistId);
             $args['mailed'] = $sent ? '1' : '0';
         }

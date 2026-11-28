@@ -149,7 +149,8 @@ final class WpdbArtistStore implements ArtistStore
             (string) $row['status'],
             (string) $row['source'],
             $nominatedBy === null || $nominatedBy === '' ? null : (int) $nominatedBy,
-            is_string($pageUrl) && $pageUrl !== '' ? $pageUrl : null
+            is_string($pageUrl) && $pageUrl !== '' ? $pageUrl : null,
+            (int) ($row['seed_votes'] ?? 0)
         );
     }
 }

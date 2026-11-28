@@ -27,6 +27,9 @@ final class ShareText
             if (!empty($row['hidden']) || !empty($row['review'])) {
                 continue;
             }
+            if (array_key_exists('votes', $row) && (int) $row['votes'] === 0) {
+                continue;
+            }
             $name = trim((string) ($row['name'] ?? ''));
             if ($name === '') {
                 continue;

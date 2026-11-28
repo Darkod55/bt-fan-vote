@@ -11,7 +11,8 @@ use BlackTartan\FanVote\Artists\NameMatch;
 defined('ABSPATH') || exit;
 
 /**
- * Campaign rules: 10 votes total for the whole lineup. A nomination spends one.
+ * Campaign rules: 10 votes total for the whole lineup.
+ * Nominating a new name does not spend one. Nominating a published name does.
  *
  * The slot is taken with consumeSlot() inside a transaction, and the vote row
  * is inserted before commit. A failed insert throws, the unit of work rolls
@@ -160,14 +161,9 @@ final class VoteService
             return VoteResult::fail('hidden', $this->remaining($voter));
         }
 
-        $used = $this->voters->consumeSlot($voterId, $this->limit);
-        if ($used === null) {
-            return VoteResult::fail('exhausted', 0);
-        }
-
-        $created = false;
-        if ($existing === null) {
-            try {
+        if ($existing === null || $existing->status === 'review') {
+            $created = false;
+            if ($existing === null) {
                 $existing = $this->artists->insert(
                     $name,
                     $key,
@@ -178,21 +174,22 @@ final class VoteService
                     $pageUrl !== '' ? $pageUrl : null
                 );
                 $created = true;
-            } catch (DuplicateArtistException) {
-                $existing = $this->artists->findByKey($key);
             }
+            if (!$existing instanceof Artist || $existing->id === null) {
+                throw new \RuntimeException('Artist could not be saved.');
+            }
+
+            return VoteResult::ok($this->remaining($voter), $existing->id, $created);
         }
 
-        if (!$existing instanceof Artist || $existing->id === null) {
-            throw new \RuntimeException('Artist could not be saved.');
-        }
-        if (!in_array($existing->status, ['published', 'review'], true)) {
-            throw new \RuntimeException('Artist is not open for votes.');
+        $used = $this->voters->consumeSlot($voterId, $this->limit);
+        if ($used === null) {
+            return VoteResult::fail('exhausted', 0);
         }
 
-        $this->votes->add($voterId, $existing->id, $status, $created);
+        $this->votes->add($voterId, $existing->id, $status, false);
 
-        return VoteResult::ok($this->limit - $used, $existing->id, $created);
+        return VoteResult::ok($this->limit - $used, $existing->id, false);
     }
 
     private function refuse(string $code, int $voterId): VoteResult

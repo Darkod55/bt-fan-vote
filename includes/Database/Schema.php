@@ -66,6 +66,7 @@ final class Schema
   source varchar(20) NOT NULL DEFAULT 'seed',
   nominated_by bigint(20) unsigned NULL DEFAULT NULL,
   page_url varchar(500) NOT NULL DEFAULT '',
+  seed_votes smallint(5) unsigned NOT NULL DEFAULT 0,
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY name_key (name_key),

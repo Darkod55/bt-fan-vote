@@ -95,7 +95,7 @@ final class VoteLimitTest extends TestCase
         $this->assertSame(10, $this->cache->invalidations);
     }
 
-    public function test_a_nomination_uses_one_vote_and_waits_for_review(): void
+    public function test_a_new_nomination_does_not_spend_a_vote(): void
     {
         for ($i = 0; $i < 9; $i++) {
             $this->assertTrue($this->service->cast($this->voter->id, $this->artist->id)->ok);
@@ -105,22 +105,17 @@ final class VoteLimitTest extends TestCase
 
         $this->assertTrue($created->ok);
         $this->assertTrue($created->createdArtist);
-        $this->assertSame(0, $created->votesRemaining);
+        $this->assertSame(1, $created->votesRemaining);
         $this->assertNotNull($created->artistId);
         $this->assertSame('review', $this->artists->findById((int) $created->artistId)?->status);
-        $this->assertNotContains(
-            $created->artistId,
-            array_map(static fn (Artist $artist): ?int => $artist->id, $this->artists->published())
-        );
-        $this->assertSame(1, $this->votes->countFor((int) $created->artistId));
-        $this->assertTrue($this->votes->all()[9]['nomination']);
-        $this->assertSame(10, $this->cache->invalidations);
+        $this->assertSame(0, $this->votes->countFor((int) $created->artistId));
+        $this->assertSame(9, $this->voters->findById($this->voter->id)?->votesUsed);
 
-        $blocked = $this->service->nominate($this->voter->id, 'Another Band');
-        $this->assertSame('exhausted', $blocked->code);
-        $this->assertNull($this->artists->findByKey(ArtistNames::key('Another Band')));
-        $this->assertSame(10, $this->voters->findById($this->voter->id)?->votesUsed);
-        $this->assertSame(10, $this->cache->invalidations);
+        $another = $this->service->nominate($this->voter->id, 'Another Band');
+        $this->assertTrue($another->ok);
+        $this->assertTrue($another->createdArtist);
+        $this->assertSame(9, $this->voters->findById($this->voter->id)?->votesUsed);
+        $this->assertSame(0, $this->votes->countFor((int) $another->artistId));
     }
 
     public function test_a_second_nomination_of_a_name_in_review_does_not_duplicate_it(): void
@@ -136,7 +131,9 @@ final class VoteLimitTest extends TestCase
         $saved = $this->artists->findById((int) $first->artistId);
         $this->assertSame('review', $saved?->status);
         $this->assertSame($page, $saved?->pageUrl);
-        $this->assertSame(2, $this->votes->countFor((int) $first->artistId));
+        $this->assertSame(0, $this->votes->countFor((int) $first->artistId));
+        $this->assertSame(0, $this->voters->findById($this->voter->id)?->votesUsed);
+        $this->assertSame(0, $this->voters->findById($other->id)?->votesUsed);
         $this->assertNotContains(
             $first->artistId,
             array_map(static fn (Artist $artist): ?int => $artist->id, $this->artists->published())
@@ -169,7 +166,8 @@ final class VoteLimitTest extends TestCase
         $this->assertTrue($confirmed->ok);
         $this->assertTrue($confirmed->createdArtist);
         $this->assertSame('review', $this->artists->findById((int) $confirmed->artistId)?->status);
-        $this->assertSame(1, $this->voter->votesUsed);
+        $this->assertSame(0, $this->voter->votesUsed);
+        $this->assertSame(0, $this->votes->countFor((int) $confirmed->artistId));
     }
 
     public function test_snuts_votes_for_the_snuts(): void

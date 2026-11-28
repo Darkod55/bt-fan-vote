@@ -24,7 +24,7 @@ final class Leaderboard
                 'id' => $artist->id,
                 'name' => $artist->name,
                 'genre' => $artist->genre,
-                'votes' => (int) ($totals[$artist->id] ?? 0),
+                'votes' => (int) ($totals[$artist->id] ?? 0) + $artist->seedVotes,
                 'source' => $artist->source,
             ];
         }

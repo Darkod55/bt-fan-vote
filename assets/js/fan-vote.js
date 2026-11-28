@@ -257,7 +257,9 @@
         rows.forEach(function (row) {
             var item = document.createElement('li');
             var name = row.hidden ? config.i18n.hiddenArtist : (row.name || config.i18n.hiddenArtist);
-            item.textContent = format(config.i18n.voteLine, [name, String(row.votes || 0)]);
+            item.textContent = Number(row.votes) > 0
+                ? format(config.i18n.voteLine, [name, String(row.votes)])
+                : name;
             if (row.review) {
                 var waiting = document.createElement('span');
                 waiting.className = 'bt-review';
@@ -350,7 +352,7 @@
     function shareNames(rows) {
         var names = [];
         (rows || []).forEach(function (row) {
-            if (row.hidden || row.review) {
+            if (row.hidden || row.review || Number(row.votes) === 0) {
                 return;
             }
             var name = String(row.name || '').trim();
@@ -581,12 +583,12 @@
 
     function syncButtons() {
         var locked = !session || session.votes_remaining <= 0 || busy;
-        root.querySelectorAll('[data-vote], [data-artists] ~ .bt-panel button[type="submit"]').forEach(function (button) {
+        root.querySelectorAll('[data-vote]').forEach(function (button) {
             button.disabled = locked;
         });
         var nominateButton = root.querySelector('.bt-panel form.bt-row button');
         if (nominateButton) {
-            nominateButton.disabled = locked;
+            nominateButton.disabled = !session || busy;
         }
     }
 

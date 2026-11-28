@@ -196,11 +196,14 @@ bt_smoke_assert($used === 10 && $cast === 10, 'votes_used matches the audit rows
 $tooMany = bt_smoke_request('POST', '/bt/v1/nominate', [
     'name' => 'Should Not Appear',
 ], $nonce, $token);
-bt_smoke_assert($tooMany->get_status() === 409, 'a nomination also stops at ten votes');
-bt_smoke_assert(
-    (int) $wpdb->get_var("SELECT COUNT(*) FROM `{$artists}` WHERE name_key = 'should not appear'") === 0,
-    'refused nomination does not create an artist'
-);
+bt_smoke_assert($tooMany->get_status() === 200, 'a fan with no votes left can still nominate');
+bt_smoke_assert(($tooMany->get_data()['review'] ?? null) === true, 'that nomination waits for review');
+bt_smoke_assert((int) ($tooMany->get_data()['votes_remaining'] ?? -1) === 0, 'nominating does not give back or spend a vote');
+$castAfter = (int) $wpdb->get_var($wpdb->prepare(
+    "SELECT COUNT(*) FROM `{$votes}` WHERE voter_id = (SELECT id FROM `{$voters}` WHERE email_normalized = %s)",
+    'smokefan' . $uniq . '@gmail.com'
+));
+bt_smoke_assert($castAfter === 10, 'nominating does not add an eleventh ballot');
 
 $returned = bt_smoke_request('GET', '/bt/v1/session', [], $nonce, $token);
 bt_smoke_assert($returned->get_status() === 200, 'returning token loads the session');
@@ -223,7 +226,7 @@ $created = bt_smoke_request('POST', '/bt/v1/nominate', [
 bt_smoke_assert($created->get_status() === 200, 'nomination is accepted');
 bt_smoke_assert(($created->get_data()['created'] ?? null) === true, 'new artist is created');
 bt_smoke_assert(($created->get_data()['review'] ?? null) === true, 'new artist waits for review');
-bt_smoke_assert((int) ($created->get_data()['votes_remaining'] ?? -1) === 9, 'nomination spends one vote');
+bt_smoke_assert((int) ($created->get_data()['votes_remaining'] ?? -1) === 10, 'nominating a new name does not spend a vote');
 
 $board = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
 $visibleBefore = array_column($board->get_data()['artists'], 'name');
@@ -245,8 +248,8 @@ foreach ($waiting->get_data()['your_votes'] ?? [] as $row) {
     }
 }
 bt_smoke_assert(
-    is_array($waitingRow) && ($waitingRow['review'] ?? false) === true && ($waitingRow['name'] ?? '') === $nominee,
-    'the nominator can see their own name while it is in review'
+    is_array($waitingRow) && ($waitingRow['review'] ?? false) === true && ($waitingRow['name'] ?? '') === $nominee && (int) ($waitingRow['votes'] ?? -1) === 0,
+    'the nominator can see their own name while it is in review, without a vote'
 );
 
 $storedPage = (string) $wpdb->get_var($wpdb->prepare("SELECT page_url FROM `{$artists}` WHERE id = %d", $ninthId));
@@ -266,6 +269,7 @@ bt_smoke_assert(($mail['to'] ?? '') === $nominator, 'approval email goes to the 
 bt_smoke_assert(str_contains((string) ($mail['message'] ?? ''), $expectedPage), 'approval email links back to the page');
 
 $wpdb->update($artists, ['status' => 'published'], ['id' => $ninthId], ['%s'], ['%d']);
+BlackTartan\FanVote\Voting\ApprovedSeed::grant($wpdb, $artists, $ninthId);
 (new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate();
 $board = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
 $nomineeVotes = null;
@@ -274,7 +278,7 @@ foreach ($board->get_data()['artists'] as $row) {
         $nomineeVotes = (int) $row['votes'];
     }
 }
-bt_smoke_assert($nomineeVotes === 1, 'an approved nominee joins the leaderboard with the votes already cast');
+bt_smoke_assert($nomineeVotes === 5, 'an approved nominee opens with five votes');
 
 $existing = bt_smoke_request('POST', '/bt/v1/nominate', [
     'name' => 'biffy CLYRO',

@@ -71,7 +71,7 @@ final class DigestMessage
             . htmlspecialchars(self::subject(count($rows), $siteName), ENT_QUOTES | ENT_HTML5, 'UTF-8')
             . '</td></tr>'
             . '<tr><td><ul style="padding-left:18px;color:#fff;line-height:1.5;">' . $items . '</ul></td></tr>'
-            . '<tr><td style="padding-top:16px;"><a href="' . $safeUrl . '" style="display:inline-block;background:#ffb51b;color:#111;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px;">Review nominations</a></td></tr>'
+            . '<tr><td style="padding-top:16px;"><a href="' . $safeUrl . '" style="display:inline-block;background:#ffb51b;color:#111;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:0;">Review nominations</a></td></tr>'
             . '</table></td></tr></table></body></html>';
     }
 }

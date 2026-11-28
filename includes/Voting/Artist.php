@@ -17,6 +17,7 @@ final class Artist
         public readonly string $source,
         public readonly ?int $nominatedBy,
         public readonly ?string $pageUrl = null,
+        public readonly int $seedVotes = 0,
     ) {
     }
 }

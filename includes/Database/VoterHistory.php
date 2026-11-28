@@ -67,6 +67,35 @@ final class VoterHistory
             }
         }
 
-        return (new BallotSummary())->group($ballots);
+        $grouped = (new BallotSummary())->group($ballots);
+        $seen = array_column($grouped, 'artist_id');
+        $nominated = $this->wpdb->get_results(
+            $this->wpdb->prepare(
+                "SELECT id, name, status, created_at FROM {$this->tables->artists()} WHERE nominated_by = %d",
+                $voterId
+            ),
+            ARRAY_A
+        );
+        if (!is_array($nominated)) {
+            return $grouped;
+        }
+        foreach ($nominated as $row) {
+            if (!is_array($row) || in_array((int) $row['id'], $seen, true)) {
+                continue;
+            }
+            $artistStatus = (string) ($row['status'] ?? '');
+            $review = $artistStatus === 'review';
+            $hidden = !$review && $artistStatus !== 'published';
+            $grouped[] = [
+                'artist_id' => (int) $row['id'],
+                'name' => $hidden ? '' : (string) $row['name'],
+                'votes' => 0,
+                'nominated' => true,
+                'hidden' => $hidden,
+                'review' => $review,
+            ];
+        }
+
+        return $grouped;
     }
 }
