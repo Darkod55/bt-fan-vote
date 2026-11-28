@@ -36,6 +36,23 @@ final class NameMatchTest extends TestCase
         $this->assertSame([], $match->suggest('Completely Different', $artists));
     }
 
+    public function test_a_reversed_first_and_last_name_is_a_close_match(): void
+    {
+        $artists = [
+            $this->artist(1, 'Johnny Brooks', 'published'),
+            $this->artist(2, 'Lewis Capaldi', 'published'),
+        ];
+        $match = new NameMatch(MatchThresholds::defaults());
+
+        $reversed = $match->suggest('Brooks Johnny', $artists);
+        $this->assertSame('Johnny Brooks', $reversed[0]['name'] ?? null);
+
+        $typo = $match->suggest('Brooks Johny', $artists);
+        $this->assertSame('Johnny Brooks', $typo[0]['name'] ?? null);
+
+        $this->assertSame([], $match->suggest('Johnny Cash', $artists));
+    }
+
     public function test_public_suggestions_hide_names_still_in_review(): void
     {
         $artists = [

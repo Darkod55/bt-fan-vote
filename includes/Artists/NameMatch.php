@@ -81,6 +81,11 @@ final class NameMatch
             return null;
         }
 
+        $reordered = $this->wordOrderDistance($left, $right);
+        if ($reordered !== null) {
+            return $reordered;
+        }
+
         $distance = levenshtein($left, $right);
         $allowed = $this->allowedDistance($left, $right);
         if ($distance <= $allowed) {
@@ -96,6 +101,53 @@ final class NameMatch
         }
 
         return null;
+    }
+
+    /**
+     * "Brooks Johnny" and "Johnny Brooks" share the same words.
+     * A small typo inside one of those words still counts.
+     */
+    private function wordOrderDistance(string $left, string $right): ?int
+    {
+        $leftWords = preg_split('/\s+/', $left) ?: [];
+        $rightWords = preg_split('/\s+/', $right) ?: [];
+        $leftWords = array_values(array_filter($leftWords, static fn (string $word): bool => $word !== ''));
+        $rightWords = array_values(array_filter($rightWords, static fn (string $word): bool => $word !== ''));
+        if (count($leftWords) < 2 || count($leftWords) !== count($rightWords)) {
+            return null;
+        }
+
+        $sortedLeft = $leftWords;
+        $sortedRight = $rightWords;
+        sort($sortedLeft, SORT_STRING);
+        sort($sortedRight, SORT_STRING);
+        if ($sortedLeft === $sortedRight) {
+            return 1;
+        }
+
+        $used = [];
+        $total = 0;
+        foreach ($leftWords as $word) {
+            $best = null;
+            $bestIndex = null;
+            foreach ($rightWords as $index => $other) {
+                if (isset($used[$index]) || strlen($word) > 255 || strlen($other) > 255) {
+                    continue;
+                }
+                $step = levenshtein($word, $other);
+                if ($best === null || $step < $best) {
+                    $best = $step;
+                    $bestIndex = $index;
+                }
+            }
+            if ($best === null || $bestIndex === null || $best > $this->allowedDistance($word, $rightWords[$bestIndex])) {
+                return null;
+            }
+            $used[$bestIndex] = true;
+            $total += $best;
+        }
+
+        return max(1, $total);
     }
 
     private function allowedDistance(string $left, string $right): int
