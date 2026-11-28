@@ -20,7 +20,34 @@ This build is a shortcode plus a REST API so it can be tried on a local WordPres
 
 The demo's starting numbers were browser-only sample data. They are not imported. A new campaign starts at zero so every vote on the board is a real one.
 
-The shortcode does not paint a page background. Drop it into the dark Elementor template: copy is white, cards and the gold buttons stay readable on that background. On a desktop-width screen the title, intro, and email box sit in a sticky left column. The leaderboard and the nomination box sit on the right. Below 782px those stack into one column, title and email first, and the left column is not sticky.
+The shortcode does not paint a page background. Drop it into the dark Elementor template: copy is white, cards and the gold buttons stay readable on that background. On a wide screen the columns are about 40:60. The title, intro, and email box sit in a sticky left column. The leaderboard and the nomination box sit on the right. Below 782px those stack into one column, title and email first, and the left column is not sticky.
+
+### Typography and colour
+
+The plugin does not set a font family, and it does not hard-code heading sizes or weights. The title is an `h1`, section headings are `h2`, artist names are `h3`, and copy, labels, and buttons are `p`, `label`, and `button`. Typography rules are wrapped in `:where()`, so their specificity is zero and an Elementor kit or theme selector wins. When those globals exist they are used, each with an `inherit` fallback:
+
+| Element | Elementor variables |
+| --- | --- |
+| `h1` | `--e-global-typography-primary-*` |
+| `h2` | `--e-global-typography-secondary-*` |
+| `h3`, `p`, fields | `--e-global-typography-text-*` |
+| `label`, `button` | `--e-global-typography-accent-*` |
+
+Eyebrow, rank, and genre use a small `em` size so they scale with whatever type they inherit.
+
+Colours are the plugin's, and they are the override point. In Additional CSS or the Elementor page:
+
+```css
+.bt-fan-vote {
+    --bt-fv-text: #fff;
+    --bt-fv-text-soft: #bbb;
+    --bt-fv-accent: #ffb51b;
+    --bt-fv-on-accent: #111;
+    --bt-fv-card: #282828;
+    --bt-fv-panel: #202020;
+    --bt-fv-field: #111;
+}
+```
 
 Deactivating the plugin does not delete votes. It only clears the leaderboard cache.
 

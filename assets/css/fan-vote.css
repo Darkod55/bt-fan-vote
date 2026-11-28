@@ -1,15 +1,20 @@
+/*
+ * Layout, surfaces, and colour only.
+ * Type comes from the theme or Elementor globals. Rules that set a font
+ * use :where() so a kit or theme selector wins.
+ */
 .bt-fan-vote {
-    --bt-gold: #ffb51b;
-    --bt-ink: #ffffff;
-    --bt-muted: #bbbbbb;
-    --bt-faint: #999999;
-    --bt-panel: #202020;
-    --bt-card: #282828;
-    --bt-line: #333333;
-    --bt-field: #111111;
-    font-family: Inter, system-ui, Arial, sans-serif;
+    --bt-fv-text: #fff;
+    --bt-fv-text-soft: #bbb;
+    --bt-fv-accent: #ffb51b;
+    --bt-fv-on-accent: #111;
+    --bt-fv-card: #282828;
+    --bt-fv-panel: #202020;
+    --bt-fv-field: #111;
+    --bt-fv-line: #333;
+    --bt-fv-track: #444;
     background: transparent;
-    color: #fff;
+    color: var(--bt-fv-text);
     box-sizing: border-box;
 }
 
@@ -21,118 +26,138 @@
 
 .bt-fan-vote-layout {
     display: grid;
-    grid-template-columns: minmax(240px, 380px) minmax(0, 1fr);
-    gap: 28px 40px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 1.75rem 2.5rem;
     align-items: start;
 }
 
 .bt-fan-vote-intro {
     position: sticky;
-    top: 24px;
+    top: 1.5rem;
 }
 
 .bt-fan-vote header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: 0.75rem;
 }
 
-.bt-fan-vote .bt-eyebrow {
-    color: var(--bt-gold);
-    font-size: 12px;
-    letter-spacing: 2px;
-    font-weight: 800;
-    text-transform: uppercase;
+/* Specificity stays at zero so a theme or Elementor kit rule wins. */
+:where(.bt-fan-vote h1) {
+    font-family: var(--e-global-typography-primary-font-family, inherit);
+    font-size: var(--e-global-typography-primary-font-size, inherit);
+    font-weight: var(--e-global-typography-primary-font-weight, inherit);
+    font-style: var(--e-global-typography-primary-font-style, inherit);
+    line-height: var(--e-global-typography-primary-line-height, inherit);
+    letter-spacing: var(--e-global-typography-primary-letter-spacing, inherit);
+    text-transform: var(--e-global-typography-primary-text-transform, inherit);
+    margin: 0.5em 0;
 }
 
-.bt-fan-vote .bt-pill {
-    background: #282828;
-    color: #aaa;
-    padding: 7px 12px;
-    border-radius: 30px;
-    font-size: 12px;
-    white-space: nowrap;
+:where(.bt-fan-vote h2) {
+    font-family: var(--e-global-typography-secondary-font-family, inherit);
+    font-size: var(--e-global-typography-secondary-font-size, inherit);
+    font-weight: var(--e-global-typography-secondary-font-weight, inherit);
+    font-style: var(--e-global-typography-secondary-font-style, inherit);
+    line-height: var(--e-global-typography-secondary-line-height, inherit);
+    letter-spacing: var(--e-global-typography-secondary-letter-spacing, inherit);
+    text-transform: var(--e-global-typography-secondary-text-transform, inherit);
+    margin: 0 0 0.5em;
+}
+
+:where(.bt-fan-vote h3) {
+    font-family: var(--e-global-typography-text-font-family, inherit);
+    font-size: var(--e-global-typography-text-font-size, inherit);
+    font-weight: var(--e-global-typography-text-font-weight, inherit);
+    font-style: var(--e-global-typography-text-font-style, inherit);
+    line-height: var(--e-global-typography-text-line-height, inherit);
+    letter-spacing: var(--e-global-typography-text-letter-spacing, inherit);
+    text-transform: var(--e-global-typography-text-text-transform, inherit);
+    margin: 0;
+}
+
+:where(.bt-fan-vote p) {
+    font-family: var(--e-global-typography-text-font-family, inherit);
+    font-size: var(--e-global-typography-text-font-size, inherit);
+    font-weight: var(--e-global-typography-text-font-weight, inherit);
+    font-style: var(--e-global-typography-text-font-style, inherit);
+    line-height: var(--e-global-typography-text-line-height, inherit);
+    letter-spacing: var(--e-global-typography-text-letter-spacing, inherit);
+}
+
+:where(.bt-fan-vote label),
+:where(.bt-fan-vote button) {
+    font-family: var(--e-global-typography-accent-font-family, inherit);
+    font-size: var(--e-global-typography-accent-font-size, inherit);
+    font-weight: var(--e-global-typography-accent-font-weight, inherit);
+    font-style: var(--e-global-typography-accent-font-style, inherit);
+    line-height: var(--e-global-typography-accent-line-height, inherit);
+    letter-spacing: var(--e-global-typography-accent-letter-spacing, inherit);
+    text-transform: var(--e-global-typography-accent-text-transform, inherit);
 }
 
 .bt-fan-vote h1,
 .bt-fan-vote h2,
-.bt-fan-vote .bt-name,
+.bt-fan-vote h3,
+.bt-fan-vote p,
 .bt-fan-vote label {
-    color: #fff;
-}
-
-.bt-fan-vote h1 {
-    font-size: clamp(34px, 7vw, 65px);
-    line-height: 1;
-    margin: 20px 0;
-    text-transform: uppercase;
-}
-
-.bt-fan-vote h1 span,
-.bt-fan-vote h2 {
-    color: inherit;
+    color: var(--bt-fv-text);
 }
 
 .bt-fan-vote h1 span {
-    color: var(--bt-gold);
+    color: var(--bt-fv-accent);
 }
 
-.bt-fan-vote h2 {
-    font-size: 22px;
-    margin: 0 0 8px;
-    text-transform: uppercase;
+.bt-fan-vote .bt-eyebrow {
+    color: var(--bt-fv-accent);
+    font-size: 0.8em;
 }
 
-.bt-fan-vote p,
-.bt-fan-vote .bt-meta {
-    color: #fff;
-    line-height: 1.5;
+.bt-fan-vote .bt-pill {
+    background: var(--bt-fv-card);
+    color: var(--bt-fv-text-soft);
+    padding: 0.4em 0.75em;
+    border-radius: 999px;
+    font-size: 0.8em;
+    white-space: nowrap;
 }
 
 .bt-fan-vote .bt-panel {
-    background: var(--bt-panel);
-    border: 1px solid var(--bt-line);
-    border-radius: 15px;
-    padding: 20px;
-    margin: 20px 0;
+    background: var(--bt-fv-panel);
+    border: 1px solid var(--bt-fv-line);
+    border-radius: 0.9rem;
+    padding: 1.25rem;
+    margin: 1.25rem 0;
 }
 
 .bt-fan-vote label {
     display: block;
-    font-size: 12px;
-    letter-spacing: 1px;
-    font-weight: 800;
-    margin-bottom: 8px;
+    margin-bottom: 0.5em;
 }
 
 .bt-fan-vote .bt-check {
     display: flex;
-    gap: 10px;
+    gap: 0.6rem;
     align-items: flex-start;
-    font-size: 14px;
-    letter-spacing: 0;
-    font-weight: 500;
     text-transform: none;
-    color: #fff;
-    margin: 12px 0;
+    margin: 0.75rem 0;
 }
 
 .bt-fan-vote .bt-artist {
     display: flex;
-    gap: 15px;
+    gap: 0.9rem;
     align-items: center;
-    background: var(--bt-card);
-    border-radius: 12px;
-    padding: 15px;
-    margin: 10px 0;
+    background: var(--bt-fv-card);
+    border-radius: 0.75rem;
+    padding: 0.9rem 1rem;
+    margin: 0.6rem 0;
 }
 
 .bt-fan-vote .bt-rank {
-    width: 24px;
-    color: var(--bt-gold);
-    font-size: 23px;
-    font-weight: 900;
+    flex: 0 0 auto;
+    color: var(--bt-fv-accent);
+    font-size: 1.15em;
 }
 
 .bt-fan-vote .bt-details {
@@ -140,45 +165,32 @@
     min-width: 0;
 }
 
-.bt-fan-vote .bt-name {
-    font-weight: 750;
-    font-size: 17px;
-}
-
 .bt-fan-vote .bt-genre {
-    font-size: 12px;
-    color: #aaa;
-    margin: 5px 0;
+    color: var(--bt-fv-text-soft);
+    font-size: 0.85em;
+    margin: 0.25em 0;
 }
 
 .bt-fan-vote .bt-bar {
-    height: 6px;
-    background: #444;
-    border-radius: 9px;
+    height: 0.35rem;
+    background: var(--bt-fv-track);
+    border-radius: 999px;
     overflow: hidden;
 }
 
 .bt-fan-vote .bt-bar span {
     display: block;
-    background: var(--bt-gold);
+    background: var(--bt-fv-accent);
     height: 100%;
 }
 
-.bt-fan-vote button,
-.bt-fan-vote select,
-.bt-fan-vote input[type="email"],
-.bt-fan-vote input[type="text"] {
-    font: inherit;
-}
-
 .bt-fan-vote button {
-    background: var(--bt-gold);
+    background: var(--bt-fv-accent);
     border: 0;
-    border-radius: 8px;
-    padding: 12px 16px;
-    font-weight: 800;
+    border-radius: 0.5rem;
+    padding: 0.75em 1em;
     cursor: pointer;
-    color: #111;
+    color: var(--bt-fv-on-accent);
 }
 
 .bt-fan-vote button:hover {
@@ -193,28 +205,31 @@
 
 .bt-fan-vote button.bt-secondary {
     background: #353535;
-    color: #fff;
+    color: var(--bt-fv-text);
 }
 
-.bt-fan-vote select,
 .bt-fan-vote input[type="email"],
 .bt-fan-vote input[type="text"] {
-    background: var(--bt-field);
+    background: var(--bt-fv-field);
     border: 1px solid #555;
-    color: #fff;
-    border-radius: 8px;
-    padding: 13px;
+    color: var(--bt-fv-text);
+    border-radius: 0.5rem;
+    padding: 0.8em;
     width: 100%;
+    font-family: var(--e-global-typography-text-font-family, inherit);
+    font-size: var(--e-global-typography-text-font-size, inherit);
+    font-weight: var(--e-global-typography-text-font-weight, inherit);
+    line-height: var(--e-global-typography-text-line-height, inherit);
 }
 
 .bt-fan-vote input[type="checkbox"] {
     width: auto;
-    margin-top: 3px;
+    margin-top: 0.2em;
 }
 
 .bt-fan-vote .bt-row {
     display: flex;
-    gap: 10px;
+    gap: 0.6rem;
 }
 
 .bt-fan-vote .bt-row input {
@@ -223,23 +238,17 @@
 }
 
 .bt-fan-vote .bt-status {
-    color: var(--bt-gold);
-    min-height: 24px;
+    color: var(--bt-fv-accent);
+    min-height: 1.5em;
 }
 
 .bt-fan-vote .bt-meta {
-    color: #fff;
-    margin: 0 0 8px;
-}
-
-.bt-fan-vote .bt-meta strong {
-    color: #fff;
+    margin: 0 0 0.5em;
 }
 
 .bt-fan-vote button:focus-visible,
-.bt-fan-vote select:focus-visible,
 .bt-fan-vote input:focus-visible {
-    outline: 2px solid var(--bt-gold);
+    outline: 2px solid var(--bt-fv-accent);
     outline-offset: 2px;
 }
 
@@ -255,16 +264,8 @@
 
 @media (max-width: 480px) {
     .bt-fan-vote .bt-artist {
-        gap: 9px;
-        padding: 12px;
-    }
-
-    .bt-fan-vote .bt-name {
-        font-size: 15px;
-    }
-
-    .bt-fan-vote button {
-        padding: 10px;
+        gap: 0.55rem;
+        padding: 0.75rem;
     }
 
     .bt-fan-vote .bt-row {

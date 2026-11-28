@@ -90,7 +90,7 @@
         gate.className = 'bt-panel';
         gate.setAttribute('data-gate', '');
 
-        var status = document.createElement('div');
+        var status = document.createElement('p');
         status.className = 'bt-status';
         status.setAttribute('data-status', '');
         status.setAttribute('aria-live', 'polite');
@@ -224,15 +224,15 @@
         artists.forEach(function (artist, index) {
             var row = document.createElement('div');
             row.className = 'bt-artist';
-            var rank = document.createElement('div');
+            var rank = document.createElement('span');
             rank.className = 'bt-rank';
             rank.textContent = String(index + 1);
             var details = document.createElement('div');
             details.className = 'bt-details';
-            var name = document.createElement('div');
+            var name = document.createElement('h3');
             name.className = 'bt-name';
             name.textContent = artist.name || '';
-            var genre = document.createElement('div');
+            var genre = document.createElement('p');
             genre.className = 'bt-genre';
             genre.textContent = format(config.i18n.voteMeta, [artist.genre || '', String(artist.votes || 0)]);
             var bar = document.createElement('div');
