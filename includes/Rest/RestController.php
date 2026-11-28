@@ -7,8 +7,11 @@ namespace BlackTartan\FanVote\Rest;
 use BlackTartan\FanVote\Http\IpHasher;
 use BlackTartan\FanVote\Http\NoCache;
 use BlackTartan\FanVote\Http\SessionCookie;
+use BlackTartan\FanVote\Mail\LoginPolicy;
 use BlackTartan\FanVote\Mail\MagicLinkService;
 use BlackTartan\FanVote\Mail\ReturnUrl;
+use BlackTartan\FanVote\Mail\SendWindow;
+use BlackTartan\FanVote\Mail\TransientSendLog;
 use BlackTartan\FanVote\Session\SessionService;
 use BlackTartan\FanVote\Session\SessionToken;
 use BlackTartan\FanVote\Voting\ArtistStore;
@@ -152,7 +155,14 @@ final class RestController
         if (!$consent) {
             return $this->error('consent_required', __('Please confirm we can store your email for this campaign.', 'bt-fan-vote'));
         }
-        $result = $this->sessions->start($email, $consent, $this->ips->hash($this->ips->clientIp()));
+
+        $ipHash = $this->ips->hash($this->ips->clientIp());
+        $limited = $this->sessionAttemptLimited($ipHash);
+        if ($limited instanceof \WP_Error) {
+            return $limited;
+        }
+
+        $result = $this->sessions->start($email, $consent, $ipHash);
         if (!$result->ok || !$result->voter instanceof Voter) {
             return $this->error($result->code, $result->message);
         }
@@ -161,12 +171,22 @@ final class RestController
             do_action('bt_fan_vote_voter_registered', $result->voter->id, $result->voter->emailOriginal, $request);
         }
 
+        $requireEveryDevice = apply_filters('bt_fan_vote_require_link_every_device', false) === true;
+        if (!(new LoginPolicy())->needsMagicLink($result->voter->verifiedAt, $requireEveryDevice)) {
+            NoCache::send();
+            $token = $this->cookie->issue($result->voter->id);
+            $response = $this->sessionResponse($result->voter, false, $token);
+            $response->header('Cache-Control', 'no-store, private');
+
+            return $response;
+        }
+
         $returnUrl = ReturnUrl::clean((string) $request->get_param('return_url'), home_url('/'));
         $sent = $this->links->requestLink(
             $result->voter->id,
             $email,
             $returnUrl,
-            $this->ips->hash($this->ips->clientIp()),
+            $ipHash,
             time(),
             $result->voter->emailNormalized
         );
@@ -297,6 +317,23 @@ final class RestController
         }
 
         return $voter;
+    }
+
+    private function sessionAttemptLimited(string $ipHash): ?\WP_Error
+    {
+        $log = new TransientSendLog('bt_fv_ses_');
+        $now = time();
+        $decision = (new SendWindow(0, 30))->evaluate($log->timestamps($ipHash), $now);
+        if (!$decision['allowed']) {
+            return $this->error(
+                'rate_limited',
+                __('Too many sign-in attempts from this network. Try again in a little while.', 'bt-fan-vote'),
+                ['retry_after' => $decision['retry_after']]
+            );
+        }
+        $log->record($ipHash, $now);
+
+        return null;
     }
 
     private function voterFromRequest(\WP_REST_Request $request): ?Voter

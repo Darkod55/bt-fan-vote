@@ -153,9 +153,12 @@ $again = bt_smoke_request('POST', '/bt/v1/session', [
     'consent' => true,
     'return_url' => 'http://localhost/lineup/',
 ], $nonce);
+$GLOBALS['bt_smoke_link'] = null;
 bt_smoke_assert($again->get_status() === 200, 'googlemail alias is accepted');
-bt_smoke_assert(($again->get_data()['status'] ?? '') === 'check_inbox', 'alias gets the same check-inbox response');
-bt_smoke_assert(($again->get_data()['sent'] ?? null) === false, 'alias resend is inside the cooldown');
+bt_smoke_assert(($again->get_data()['verified'] ?? null) === true, 'verified alias opens a session without a new link');
+bt_smoke_assert((int) ($again->get_data()['votes_remaining'] ?? -1) === 10, 'alias sees the remaining votes');
+bt_smoke_assert(($GLOBALS['bt_smoke_link'] ?? null) === null, 'verified alias does not send another link');
+$token = (string) ($again->get_data()['token'] ?? $token);
 
 $voterRows = (int) $wpdb->get_var($wpdb->prepare(
     "SELECT COUNT(*) FROM `{$voters}` WHERE email_normalized = %s",

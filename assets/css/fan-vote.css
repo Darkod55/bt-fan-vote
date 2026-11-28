@@ -212,8 +212,15 @@
 }
 
 .bt-fan-vote button.bt-secondary {
-    background: #353535;
-    color: var(--bt-fv-text);
+    background: #000;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.bt-fan-vote button.bt-secondary:hover {
+    filter: none;
+    background: #161616;
+    border-color: rgba(255, 255, 255, 0.7);
 }
 
 .bt-fan-vote input[type="email"],

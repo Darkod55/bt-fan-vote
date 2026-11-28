@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BlackTartan\FanVote\Tests;
 
+use BlackTartan\FanVote\Mail\LoginPolicy;
 use BlackTartan\FanVote\Mail\MagicLinkService;
 use BlackTartan\FanVote\Mail\MagicLinkToken;
 use BlackTartan\FanVote\Mail\ReturnUrl;
@@ -95,6 +96,16 @@ final class MagicLinkTest extends TestCase
         $blocked = $window->evaluate($sent, $start + (5 * 61));
         $this->assertFalse($blocked['allowed']);
         $this->assertSame(30, $window->evaluate($sent, $sent[4] + 30)['retry_after']);
+    }
+
+    public function test_a_verified_address_skips_the_link_unless_every_device_must_confirm(): void
+    {
+        $policy = new LoginPolicy();
+
+        $this->assertTrue($policy->needsMagicLink(null, false));
+        $this->assertTrue($policy->needsMagicLink('', false));
+        $this->assertFalse($policy->needsMagicLink('2026-06-01 12:00:00', false));
+        $this->assertTrue($policy->needsMagicLink('2026-06-01 12:00:00', true));
     }
 
     public function test_return_url_stays_on_the_site_and_drops_the_token(): void

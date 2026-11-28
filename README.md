@@ -61,13 +61,13 @@ Deactivating the plugin does not delete votes. It only clears the leaderboard ca
 ## How a fan votes
 
 1. The page loads the leaderboard with no email. Session state comes from `GET /bt/v1/session` (`Cache-Control: no-store`), so a cached page shell still recognises a returning browser.
-2. The fan enters an email and ticks the consent box. After the usual address checks, the plugin emails a one-time link and the page shows "Check your inbox", with resend on a 60-second cooldown (at most 5 an hour for that address, 8 an hour for the IP). The response is the same whether or not that address was seen before.
-3. The link opens an uncached redirect on this site, sets `verified_at`, sets the session cookie, and sends the fan back to the same page without the token in the address bar. They can vote. The same browser keeps that session. A new device asks for a new link.
+2. The fan enters an email and ticks the consent box. A new or unverified address gets a one-time link and the page shows "Check your inbox", with resend on a 60-second cooldown (at most 5 an hour for that address, 8 an hour for the IP). An address that already has `verified_at` set signs in immediately: the session cookie is set and the remaining votes are shown. That reveals that the address is verified. `POST /bt/v1/session` is limited to 30 attempts an hour per IP so the check cannot be hammered.
+3. The link opens an uncached redirect on this site, sets `verified_at`, sets the session cookie, and sends the fan back to the same page without the token in the address bar. They can vote. The same browser keeps that session. On another device, typing the verified address signs in again without a second link. Set `bt_fan_vote_require_link_every_device` to true to send a link on every device instead.
 4. A vote or a nomination spends one of the ten, and only after the email is verified. The pool is for the whole campaign. At zero the API refuses both.
 5. Nominating a name that is already on the board, ignoring case and extra spaces, votes for that artist instead of adding a duplicate. A genuinely new name is stored as a fan nomination and joins the board with one vote.
 6. An admin can hide a nomination. Hidden artists disappear from the public board and cannot take new votes. The old rows stay in the audit table.
 
-The session is an HttpOnly `SameSite=Lax` cookie named `bt_fan_vote_session`, valid for 30 days. It is set when the magic link is opened, not when the email is typed. The verify response also includes a signed token so a non-browser client can send `X-BT-Fan-Vote-Token`. The token carries a voter id and an expiry, not the email address.
+The session is an HttpOnly `SameSite=Lax` cookie named `bt_fan_vote_session`, valid for 30 days. It is set when a magic link is opened, and also when a verified address is entered again. The verify response and that immediate sign-in include a signed token so a non-browser client can send `X-BT-Fan-Vote-Token`. The token carries a voter id and an expiry, not the email address.
 
 ## Email checks
 
@@ -89,7 +89,7 @@ The IP is not stored raw. The plugin keeps `hash_hmac('sha256', $ip, wp_salt('au
 Turnstile is still a later step. The mail link is in place:
 
 - **Turnstile.** `bt_fan_vote_verify_human` receives `(true, $request)` on session start. Return `false` or a `WP_Error` after siteverify fails.
-- **Magic link.** After a valid email is accepted, `wp_mail` sends a one-click link. The raw token is 32 random bytes; the database stores only its SHA-256 hash. It expires in 45 minutes, is single-use, and is compared with `hash_equals`. The return URL has to be on this site. Subject, HTML, plain text, From address, and From name are filtered: `bt_fan_vote_mail_subject`, `bt_fan_vote_mail_html`, `bt_fan_vote_mail_text`, `bt_fan_vote_mail_from_address`, `bt_fan_vote_mail_from_name`. `bt_fan_vote_voter_registered` still fires when a voter row is first created.
+- **Magic link.** A new or unverified address gets one `wp_mail` link. The raw token is 32 random bytes; the database stores only its SHA-256 hash. It expires in 45 minutes, is single-use, and is compared with `hash_equals`. The return URL has to be on this site. Once `verified_at` is set, entering that address again opens the session and does not send another link. `bt_fan_vote_require_link_every_device` (default false) turns that off and sends a link every time. Subject, HTML, plain text, From address, and From name are filtered: `bt_fan_vote_mail_subject`, `bt_fan_vote_mail_html`, `bt_fan_vote_mail_text`, `bt_fan_vote_mail_from_address`, `bt_fan_vote_mail_from_name`. `bt_fan_vote_voter_registered` still fires when a voter row is first created.
 - **Hold unconfirmed ballots.** `bt_fan_vote_default_vote_status` receives `('counted', $voterId)`. Return `pending` and those rows stay in the audit table but drop off the leaderboard. `expires_at` is already on the vote row for a later expiry job. Phase 1 writes `counted` and a null expiry, so current votes show immediately.
 
 ## REST API
@@ -99,7 +99,7 @@ Namespace: `bt/v1`. Writing requires the WordPress REST nonce (`X-WP-Nonce`, act
 | Method | Route | Body / query | Result |
 | --- | --- | --- | --- |
 | `GET` | `/bt/v1/leaderboard` | — | `{ artists: [{ id, name, genre, votes, source }] }` |
-| `POST` | `/bt/v1/session` | `{ email, consent, return_url }` | `{ status: "check_inbox", sent, retry_after }` after the address checks. Does not reveal whether the address was already registered. Sends the magic link when `sent` is true |
+| `POST` | `/bt/v1/session` | `{ email, consent, return_url }` | Verified address: the session, remaining votes, and a token. New or unverified address: `{ status: "check_inbox", sent, retry_after }`. Limited to 30 attempts an hour per IP |
 | `POST` | `/bt/v1/verify` | `{ token }` | Consumes a magic link, sets the cookie, and returns the verified session. The email link itself is `/?bt_fv_token=`, which redirects here in the browser |
 | `GET` | `/bt/v1/session` | Cookie or `X-BT-Fan-Vote-Token` | The balance for a verified returning fan. Unverified cookies are refused |
 | `POST` | `/bt/v1/session/logout` | — | Clears the cookie |
@@ -230,6 +230,7 @@ wp eval-file bin/smoke.php
 | `bt_fan_vote_mail_from_address` | From address. Defaults to the site admin email |
 | `bt_fan_vote_mail_from_name` | From name. Defaults to the site name |
 | `bt_fan_vote_magic_link_created` | Action fired with the verify URL just before `wp_mail` |
+| `bt_fan_vote_require_link_every_device` | Default `false`. Return `true` to email a fresh link on every sign-in, including addresses that are already verified |
 
 ## Email delivery
 
