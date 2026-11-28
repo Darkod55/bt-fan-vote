@@ -14,6 +14,8 @@ final class Shortcode
 {
     private bool $configured = false;
 
+    private string $shareTemplate = '';
+
     public function __construct(private int $limit)
     {
     }
@@ -50,7 +52,7 @@ final class Shortcode
 
         ob_start();
         ?>
-        <div class="bt-fan-vote" data-bt-fan-vote>
+        <div class="bt-fan-vote" data-bt-fan-vote data-share-template="<?php echo esc_attr($this->shareTemplate()); ?>">
             <p><?php esc_html_e('Loading the lineup vote…', 'bt-fan-vote'); ?></p>
             <noscript>
                 <p><?php esc_html_e('Voting on this page needs JavaScript.', 'bt-fan-vote'); ?></p>
@@ -84,6 +86,7 @@ final class Shortcode
                 'nominate' => rest_url('bt/v1/nominate'),
                 'leaderboard' => rest_url('bt/v1/leaderboard'),
             ],
+            'shareTemplate' => $this->shareTemplate(),
             'i18n' => [
                 'titleLead' => __('You pick', 'bt-fan-vote'),
                 'titleAccent' => __('the lineup.', 'bt-fan-vote'),
@@ -117,6 +120,22 @@ final class Shortcode
                 'voteLine' => __('%1$s x%2$s', 'bt-fan-vote'),
                 'nominatedMark' => __('nominated', 'bt-fan-vote'),
                 'hiddenArtist' => __('Hidden artist', 'bt-fan-vote'),
+                'shareHeading' => __('Share your picks', 'bt-fan-vote'),
+                'shareFacebook' => __('Facebook', 'bt-fan-vote'),
+                'shareLinkedIn' => __('LinkedIn', 'bt-fan-vote'),
+                'shareInstagram' => __('Instagram', 'bt-fan-vote'),
+                'shareNative' => __('Share', 'bt-fan-vote'),
+                'shareCopy' => __('Copy my votes', 'bt-fan-vote'),
+                'shareFacebookLabel' => __('Share on Facebook', 'bt-fan-vote'),
+                'shareLinkedInLabel' => __('Share on LinkedIn', 'bt-fan-vote'),
+                'shareInstagramLabel' => __('Share on Instagram', 'bt-fan-vote'),
+                'shareNativeLabel' => __('Share your picks', 'bt-fan-vote'),
+                'shareCopyLabel' => __('Copy my votes', 'bt-fan-vote'),
+                'shareTitle' => __('You Pick The Lineup', 'bt-fan-vote'),
+                'sharePasteToast' => __('Text copied, paste it into your post', 'bt-fan-vote'),
+                'shareInstagramToast' => __('Text copied. Paste it into an Instagram post or story.', 'bt-fan-vote'),
+                'shareCopiedToast' => __('Votes copied.', 'bt-fan-vote'),
+                'shareCopyFailed' => __('Could not copy the text.', 'bt-fan-vote'),
                 'voted' => __('Vote added for %1$s.', 'bt-fan-vote'),
                 'nominated' => __('%1$s nominated.', 'bt-fan-vote'),
                 'existing' => __('Existing artist %1$s received your vote.', 'bt-fan-vote'),
@@ -130,6 +149,25 @@ final class Shortcode
             'window.btFanVote = ' . wp_json_encode($config) . ';',
             'before'
         );
+    }
+
+    /**
+     * Filter `bt_fan_vote_share_text`. %1$s is the artist list, %2$s is the page URL.
+     * The same string is written to data-share-template on the shortcode.
+     */
+    private function shareTemplate(): string
+    {
+        if ($this->shareTemplate !== '') {
+            return $this->shareTemplate;
+        }
+
+        $template = (string) apply_filters(
+            'bt_fan_vote_share_text',
+            __(ShareText::DEFAULT_TEMPLATE, 'bt-fan-vote')
+        );
+        $this->shareTemplate = $template !== '' ? $template : ShareText::DEFAULT_TEMPLATE;
+
+        return $this->shareTemplate;
     }
 
     /**

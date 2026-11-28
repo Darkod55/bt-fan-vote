@@ -10,6 +10,7 @@
     var pending = null;
     var busy = false;
     var resendTimer = null;
+    var toastTimer = null;
 
     function format(template, values) {
         return String(template).replace(/%(\d+)\$s/g, function (_, index) {
@@ -109,12 +110,15 @@
         gate.className = 'bt-panel';
         gate.setAttribute('data-gate', '');
 
+        var shareHost = document.createElement('div');
+        shareHost.setAttribute('data-share', '');
+
         var status = document.createElement('p');
         status.className = 'bt-status';
         status.setAttribute('data-status', '');
         status.setAttribute('aria-live', 'polite');
 
-        introCol.append(title, intro, gate, status);
+        introCol.append(title, intro, gate, shareHost, status);
 
         var boardCol = document.createElement('div');
         boardCol.className = 'bt-fan-vote-board';
@@ -193,6 +197,7 @@
                 startSession(email.value, check.checked);
             });
             gate.append(label, form);
+            renderShare();
             return;
         }
 
@@ -219,6 +224,7 @@
         });
         gate.append(meta, renderYourVotes(session.your_votes || []), logout);
         syncButtons();
+        renderShare();
     }
 
     function renderYourVotes(rows) {
@@ -310,6 +316,250 @@
             renderGate();
         });
         gate.append(title, help, resend, different);
+        renderShare();
+    }
+
+    function shareTemplate() {
+        var fromRoot = root.getAttribute('data-share-template');
+        if (fromRoot) {
+            return fromRoot;
+        }
+        if (config.shareTemplate) {
+            return config.shareTemplate;
+        }
+        return "I voted for %1$s in Black Tartan's You Pick The Lineup. Pick yours: %2$s";
+    }
+
+    function shareNames(rows) {
+        var names = [];
+        (rows || []).forEach(function (row) {
+            if (row.hidden) {
+                return;
+            }
+            var name = String(row.name || '').trim();
+            if (name) {
+                names.push(name);
+            }
+        });
+        return names;
+    }
+
+    // Same join as BlackTartan\FanVote\Frontend\ShareText::join().
+    function joinNames(names) {
+        if (names.length === 0) {
+            return '';
+        }
+        if (names.length === 1) {
+            return names[0];
+        }
+        if (names.length === 2) {
+            return names[0] + ' and ' + names[1];
+        }
+        return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+    }
+
+    function shareMessage() {
+        if (!session) {
+            return '';
+        }
+        var joined = joinNames(shareNames(session.your_votes || []));
+        if (!joined) {
+            return '';
+        }
+        return format(shareTemplate(), [joined, pageUrl()]);
+    }
+
+    function renderShare() {
+        var host = root.querySelector('[data-share]');
+        if (!host) {
+            return;
+        }
+        host.textContent = '';
+        var text = shareMessage();
+        if (!text) {
+            return;
+        }
+        var region = document.createElement('div');
+        region.className = 'bt-share';
+        region.setAttribute('data-share-template', shareTemplate());
+        var label = document.createElement('p');
+        label.className = 'bt-share-label';
+        label.textContent = config.i18n.shareHeading;
+        var actions = document.createElement('div');
+        actions.className = 'bt-share-actions';
+        actions.append(
+            shareButton('facebook', config.i18n.shareFacebook, config.i18n.shareFacebookLabel, function () {
+                shareOffsite('https://www.facebook.com/sharer.php?u=' + encodeURIComponent(pageUrl()));
+            }),
+            shareButton('linkedin', config.i18n.shareLinkedIn, config.i18n.shareLinkedInLabel, function () {
+                shareOffsite('https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(pageUrl()));
+            }),
+            shareButton('instagram', config.i18n.shareInstagram, config.i18n.shareInstagramLabel, shareInstagram)
+        );
+        if (navigator.share) {
+            actions.append(shareButton('share', config.i18n.shareNative, config.i18n.shareNativeLabel, shareNative));
+        }
+        actions.append(shareButton('copy', config.i18n.shareCopy, config.i18n.shareCopyLabel, function () {
+            clearToast();
+            var message = shareMessage();
+            copyText(message).then(function (ok) {
+                toast(ok ? config.i18n.shareCopiedToast : config.i18n.shareCopyFailed);
+            });
+        }));
+        var live = document.createElement('p');
+        live.className = 'bt-share-toast';
+        live.setAttribute('data-share-toast', '');
+        live.setAttribute('aria-live', 'polite');
+        region.append(label, actions, live);
+        host.append(region);
+    }
+
+    function shareButton(iconName, text, label, onClick) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'bt-secondary';
+        button.setAttribute('aria-label', label || text);
+        button.append(shareIcon(iconName), document.createTextNode(text));
+        button.addEventListener('click', onClick);
+        return button;
+    }
+
+    function shareIcon(name) {
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        var paths = {
+            facebook: '<path fill="currentColor" d="M14 9h3V6h-3c-1.7 0-3 1.3-3 3v2H8v3h3v7h3v-7h2.6l.4-3H14V9z"/>',
+            linkedin: '<path fill="currentColor" d="M6.5 9H3.8v12h2.7V9zM5.1 3.5C4.1 3.5 3.3 4.3 3.3 5.3S4.1 7.1 5.1 7.1 6.9 6.3 6.9 5.3 6.1 3.5 5.1 3.5zM20.2 13.5c0-2.5-1.3-3.7-3.1-3.7-1.4 0-2.1.8-2.5 1.3V9.1h-2.7c0 1.8 0 11.9 0 11.9h2.7v-6.6c0-.3 0-.7.1-.9.3-.7.9-1.4 1.9-1.4 1.4 0 1.9 1 1.9 2.6v6.3h2.7v-6.5z"/>',
+            instagram: '<rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="7.5" r="1" fill="currentColor"/>',
+            share: '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V4M8 8l4-4 4 4M6 13v5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-5"/>',
+            copy: '<rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
+        };
+        svg.innerHTML = paths[name] || '';
+        return svg;
+    }
+
+    function isNarrow() {
+        return window.matchMedia('(max-width: 782px)').matches;
+    }
+
+    function clearToast() {
+        if (toastTimer) {
+            clearTimeout(toastTimer);
+            toastTimer = null;
+        }
+        var live = root.querySelector('[data-share-toast]');
+        if (live) {
+            live.textContent = '';
+        }
+    }
+
+    function shareOffsite(url) {
+        clearToast();
+        var message = shareMessage();
+        var pendingCopy = copyText(message);
+        var popup = window.open(url, 'bt-fan-vote-share', 'width=600,height=640');
+        if (popup) {
+            popup.opener = null;
+        } else {
+            var tab = window.open(url, '_blank', 'noopener,noreferrer');
+            if (tab) {
+                tab.opener = null;
+            }
+        }
+        pendingCopy.then(function (ok) {
+            toast(ok ? config.i18n.sharePasteToast : config.i18n.shareCopyFailed);
+        });
+    }
+
+    function shareInstagram() {
+        clearToast();
+        var message = shareMessage();
+        if (isNarrow() && navigator.share) {
+            navigator.share({
+                title: config.i18n.shareTitle,
+                text: message,
+                url: pageUrl()
+            }).catch(function (error) {
+                if (error && error.name === 'AbortError') {
+                    return;
+                }
+                copyText(message).then(function (ok) {
+                    toast(ok ? config.i18n.shareInstagramToast : config.i18n.shareCopyFailed);
+                });
+            });
+            return;
+        }
+        copyText(message).then(function (ok) {
+            toast(ok ? config.i18n.shareInstagramToast : config.i18n.shareCopyFailed);
+        });
+    }
+
+    function shareNative() {
+        clearToast();
+        var message = shareMessage();
+        if (!navigator.share) {
+            return;
+        }
+        navigator.share({
+            title: config.i18n.shareTitle,
+            text: message,
+            url: pageUrl()
+        }).catch(function (error) {
+            if (error && error.name === 'AbortError') {
+                return;
+            }
+            copyText(message).then(function (ok) {
+                toast(ok ? config.i18n.shareCopiedToast : config.i18n.shareCopyFailed);
+            });
+        });
+    }
+
+    function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text).then(function () {
+                return true;
+            }).catch(function () {
+                return copyFallback(text);
+            });
+        }
+        return copyFallback(text);
+    }
+
+    function copyFallback(text) {
+        return new Promise(function (resolve) {
+            var area = document.createElement('textarea');
+            area.value = text;
+            area.setAttribute('readonly', '');
+            area.style.position = 'fixed';
+            area.style.top = '0';
+            area.style.left = '-9999px';
+            document.body.append(area);
+            area.select();
+            var ok = false;
+            try {
+                ok = document.execCommand('copy');
+            } catch (error) {
+                ok = false;
+            }
+            area.remove();
+            resolve(ok);
+        });
+    }
+
+    function toast(message) {
+        var live = root.querySelector('[data-share-toast]');
+        if (!live) {
+            return;
+        }
+        live.textContent = message || '';
+        if (toastTimer) {
+            clearTimeout(toastTimer);
+        }
+        toastTimer = setTimeout(function () {
+            live.textContent = '';
+        }, 4000);
     }
 
     function syncButtons() {

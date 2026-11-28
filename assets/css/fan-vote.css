@@ -287,6 +287,42 @@
     color: var(--bt-fv-accent);
 }
 
+.bt-fan-vote .bt-share {
+    margin: 0 0 1.25rem;
+    color: var(--bt-fv-text);
+}
+
+.bt-fan-vote .bt-share-label {
+    margin: 0 0 0.6em;
+    color: var(--bt-fv-text);
+    font-size: 0.85em;
+}
+
+.bt-fan-vote .bt-share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.bt-fan-vote .bt-share button.bt-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+}
+
+.bt-fan-vote .bt-share svg {
+    width: 1.05em;
+    height: 1.05em;
+    flex: none;
+}
+
+.bt-fan-vote .bt-share-toast {
+    margin: 0.6em 0 0;
+    min-height: 1.2em;
+    color: var(--bt-fv-text);
+    font-size: 0.85em;
+}
+
 .bt-fan-vote button:focus-visible,
 .bt-fan-vote input:focus-visible {
     outline: 2px solid var(--bt-fv-accent);
