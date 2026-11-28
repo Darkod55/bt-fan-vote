@@ -215,23 +215,29 @@
         artists.forEach(function (artist, index) {
             var row = document.createElement('div');
             row.className = 'bt-artist';
+            var details = document.createElement('div');
+            details.className = 'bt-details';
+            var nameRow = document.createElement('div');
+            nameRow.className = 'bt-name-row';
             var rank = document.createElement('span');
             rank.className = 'bt-rank';
             rank.textContent = String(index + 1);
-            var details = document.createElement('div');
-            details.className = 'bt-details';
-            var name = document.createElement('h3');
+            var name = document.createElement('h4');
             name.className = 'bt-name';
             name.textContent = artist.name || '';
-            var genre = document.createElement('p');
-            genre.className = 'bt-genre';
-            genre.textContent = format(config.i18n.voteMeta, [artist.genre || '', String(artist.votes || 0)]);
+            nameRow.append(rank, name);
+            var votes = Number(artist.votes) || 0;
+            var count = document.createElement('p');
+            count.className = 'bt-votes';
+            count.textContent = votes === 1
+                ? config.i18n.voteCount
+                : format(config.i18n.votesCount, [String(votes)]);
             var bar = document.createElement('div');
             bar.className = 'bt-bar';
             var fill = document.createElement('span');
-            fill.style.width = ((Number(artist.votes) || 0) / max * 100) + '%';
+            fill.style.width = (votes / max * 100) + '%';
             bar.append(fill);
-            details.append(name, genre, bar);
+            details.append(nameRow, count, bar);
             var button = document.createElement('button');
             button.type = 'button';
             button.dataset.vote = String(artist.id);

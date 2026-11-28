@@ -24,13 +24,13 @@ The shortcode does not paint a page background. Drop it into the dark Elementor 
 
 ### Typography and colour
 
-Inside `.bt-fan-vote` the family is Poppins, not the site global (so it does not pick up DIN Arabic). It is exposed as `--bt-fv-font`, which defaults to `"Poppins", sans-serif`. The title is an `h1` at weight 700. Section headings are `h2`, artist names are `h3`, and copy, labels, and buttons are `p`, `label`, and `button`. Size, line-height, and letter-spacing still follow Elementor when the kit defines them, via `:where()` so the kit wins:
+Inside `.bt-fan-vote` the family is Poppins, not the site global (so it does not pick up DIN Arabic). It is exposed as `--bt-fv-font`, which defaults to `"Poppins", sans-serif`. The title is an `h1` at weight 700. Section headings are `h2`, artist names are `h4` at weight 700, and copy, labels, and buttons are `p`, `label`, and `button`. The card shows the rank and the vote count only; genre stays in the database and the admin screen. Size, line-height, and letter-spacing still follow Elementor when the kit defines them, via `:where()` so the kit wins:
 
 | Element | Elementor variables |
 | --- | --- |
 | `h1` (size and spacing; weight stays 700) | `--e-global-typography-primary-*` |
 | `h2` | `--e-global-typography-secondary-*` |
-| `h3`, `p`, fields | `--e-global-typography-text-*` |
+| `h4`, `p`, fields | `--e-global-typography-text-*` |
 | `label`, `button` | `--e-global-typography-accent-*` |
 
 Rank and genre use a small `em` size so they scale with the inherited size.
