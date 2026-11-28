@@ -19,6 +19,9 @@ final class SchemaTest extends TestCase
         $this->assertStringContainsString('votes_used', $sql);
         $this->assertStringContainsString('consent', $sql);
         $this->assertStringContainsString('verified_at', $sql);
+        $this->assertStringContainsString('CREATE TABLE wp_bt_fan_login_tokens', $sql);
+        $this->assertStringContainsString('token_hash', $sql);
+        $this->assertStringContainsString('used_at', $sql);
         $this->assertStringContainsString('ip_hash', $sql);
         $this->assertStringContainsString('UNIQUE KEY email_normalized', $sql);
 

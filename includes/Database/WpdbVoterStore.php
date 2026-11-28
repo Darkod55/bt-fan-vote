@@ -48,7 +48,7 @@ final class WpdbVoterStore implements VoterStore
         return is_array($row) ? $this->map($row) : null;
     }
 
-    public function insert(string $normalized, string $original, bool $consent, string $ipHash): Voter
+    public function insert(string $normalized, string $original, bool $consent, string $ipHash, ?string $verifiedAt = null): Voter
     {
         $now = gmdate('Y-m-d H:i:s');
         $saved = $this->wpdb->insert(
@@ -58,7 +58,7 @@ final class WpdbVoterStore implements VoterStore
                 'email_original' => $original,
                 'votes_used' => 0,
                 'consent' => $consent ? 1 : 0,
-                'verified_at' => null,
+                'verified_at' => $verifiedAt,
                 'ip_hash' => $ipHash,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -102,6 +102,18 @@ final class WpdbVoterStore implements VoterStore
         );
 
         return $used === null ? null : (int) $used;
+    }
+
+    public function markVerified(int $voterId, string $verifiedAt): void
+    {
+        $this->wpdb->query(
+            $this->wpdb->prepare(
+                "UPDATE {$this->tables->voters()} SET verified_at = %s, updated_at = %s WHERE id = %d AND verified_at IS NULL",
+                $verifiedAt,
+                $verifiedAt,
+                $voterId
+            )
+        );
     }
 
     public function touch(int $voterId, string $ipHash): void

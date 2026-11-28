@@ -60,14 +60,14 @@ Deactivating the plugin does not delete votes. It only clears the leaderboard ca
 
 ## How a fan votes
 
-1. The page loads the leaderboard with no email.
-2. The fan enters an email and ticks the consent box. That opens a session.
-3. Each later visit with the same email (including Gmail dots, `+tags`, and `googlemail.com`) shows the votes they have left. Three votes earlier means seven left.
-4. A vote or a nomination spends one of the ten. The pool is for the whole campaign. At zero the API refuses both.
+1. The page loads the leaderboard with no email. Session state comes from `GET /bt/v1/session` (`Cache-Control: no-store`), so a cached page shell still recognises a returning browser.
+2. The fan enters an email and ticks the consent box. After the usual address checks, the plugin emails a one-time link and the page shows "Check your inbox", with resend on a 60-second cooldown (at most 5 an hour for that address, 8 an hour for the IP). The response is the same whether or not that address was seen before.
+3. The link opens an uncached redirect on this site, sets `verified_at`, sets the session cookie, and sends the fan back to the same page without the token in the address bar. They can vote. The same browser keeps that session. A new device asks for a new link.
+4. A vote or a nomination spends one of the ten, and only after the email is verified. The pool is for the whole campaign. At zero the API refuses both.
 5. Nominating a name that is already on the board, ignoring case and extra spaces, votes for that artist instead of adding a duplicate. A genuinely new name is stored as a fan nomination and joins the board with one vote.
 6. An admin can hide a nomination. Hidden artists disappear from the public board and cannot take new votes. The old rows stay in the audit table.
 
-The session is an HttpOnly `SameSite=Lax` cookie named `bt_fan_vote_session`, valid for 30 days. The start-session response also includes the signed token so a non-browser client can send `X-BT-Fan-Vote-Token`. The token carries a voter id and an expiry, not the email address.
+The session is an HttpOnly `SameSite=Lax` cookie named `bt_fan_vote_session`, valid for 30 days. It is set when the magic link is opened, not when the email is typed. The verify response also includes a signed token so a non-browser client can send `X-BT-Fan-Vote-Token`. The token carries a voter id and an expiry, not the email address.
 
 ## Email checks
 
@@ -86,10 +86,10 @@ Consent is required the first time an email is seen. It is stored on the voter r
 
 The IP is not stored raw. The plugin keeps `hash_hmac('sha256', $ip, wp_salt('auth'))`. Only `REMOTE_ADDR` is read automatically. Behind a trusted proxy, pass the client address through `bt_fan_vote_client_ip`.
 
-These are deliberately not implemented yet. The extension points are in place:
+Turnstile is still a later step. The mail link is in place:
 
 - **Turnstile.** `bt_fan_vote_verify_human` receives `(true, $request)` on session start. Return `false` or a `WP_Error` after siteverify fails.
-- **Confirmation mail.** `bt_fan_vote_voter_registered` fires with `($voterId, $email, $request)` when a voter is created. `verified_at` is left `NULL`.
+- **Magic link.** After a valid email is accepted, `wp_mail` sends a one-click link. The raw token is 32 random bytes; the database stores only its SHA-256 hash. It expires in 45 minutes, is single-use, and is compared with `hash_equals`. The return URL has to be on this site. Subject, HTML, plain text, From address, and From name are filtered: `bt_fan_vote_mail_subject`, `bt_fan_vote_mail_html`, `bt_fan_vote_mail_text`, `bt_fan_vote_mail_from_address`, `bt_fan_vote_mail_from_name`. `bt_fan_vote_voter_registered` still fires when a voter row is first created.
 - **Hold unconfirmed ballots.** `bt_fan_vote_default_vote_status` receives `('counted', $voterId)`. Return `pending` and those rows stay in the audit table but drop off the leaderboard. `expires_at` is already on the vote row for a later expiry job. Phase 1 writes `counted` and a null expiry, so current votes show immediately.
 
 ## REST API
@@ -99,8 +99,9 @@ Namespace: `bt/v1`. Writing requires the WordPress REST nonce (`X-WP-Nonce`, act
 | Method | Route | Body / query | Result |
 | --- | --- | --- | --- |
 | `GET` | `/bt/v1/leaderboard` | — | `{ artists: [{ id, name, genre, votes, source }] }` |
-| `POST` | `/bt/v1/session` | `{ email, consent }` | Remaining votes, `verified: false`, and a `token`. Sets the cookie |
-| `GET` | `/bt/v1/session` | Cookie or `X-BT-Fan-Vote-Token` | The same balance for a returning fan |
+| `POST` | `/bt/v1/session` | `{ email, consent, return_url }` | `{ status: "check_inbox", sent, retry_after }` after the address checks. Does not reveal whether the address was already registered. Sends the magic link when `sent` is true |
+| `POST` | `/bt/v1/verify` | `{ token }` | Consumes a magic link, sets the cookie, and returns the verified session. The email link itself is `/?bt_fv_token=`, which redirects here in the browser |
+| `GET` | `/bt/v1/session` | Cookie or `X-BT-Fan-Vote-Token` | The balance for a verified returning fan. Unverified cookies are refused |
 | `POST` | `/bt/v1/session/logout` | — | Clears the cookie |
 | `POST` | `/bt/v1/vote` | `{ artist_id }` | Spends one vote |
 | `POST` | `/bt/v1/nominate` | `{ name }` | Spends one vote. `created` is false when the name already existed |
@@ -111,7 +112,7 @@ Useful status codes: `400` validation, `401` no session, `403` bad nonce or a fu
 
 ## Data model
 
-Schema version is stored in the option `bt_fan_vote_db_version` (currently `2`). `dbDelta` runs on activation and again on `plugins_loaded` if that option does not match or the voters table is gone. Version 2 removes the `city` column. `dbDelta` does not drop columns, so the upgrade also runs `ALTER TABLE ... DROP COLUMN city` when that column is still there. Existing vote rows are kept; they are no longer tied to a city.
+Schema version is stored in the option `bt_fan_vote_db_version` (currently `3`). `dbDelta` runs on activation and again on `plugins_loaded` if that option does not match or the voters table is gone. Version 2 removes the `city` column (`ALTER TABLE ... DROP COLUMN`, because `dbDelta` will not). Version 3 adds `{prefix}bt_fan_login_tokens` for magic-link hashes.
 
 All three tables use `$wpdb->prefix` and InnoDB.
 
@@ -120,7 +121,7 @@ All three tables use `$wpdb->prefix` and InnoDB.
 - `email_normalized` unique, `email_original` as typed (trimmed)
 - `votes_used` — the campaign counter
 - `consent`
-- `verified_at` nullable
+- `verified_at` nullable until a magic link is used. Votes and nominations require it
 - `ip_hash`
 - `created_at`, `updated_at` in UTC
 
@@ -132,6 +133,12 @@ All three tables use `$wpdb->prefix` and InnoDB.
 - `created_at`, `expires_at` nullable
 
 The leaderboard counts rows where `status = 'counted'` and `expires_at` is null or still in the future.
+
+**`{prefix}bt_fan_login_tokens`**
+
+- `token_hash` unique SHA-256 of the link secret. The secret itself is not stored
+- `return_url` same-site page to open after the click
+- `expires_at`, `used_at` nullable. A used or expired row cannot be claimed again
 
 **`{prefix}bt_fan_artists`**
 
@@ -196,8 +203,8 @@ wp eval-file bin/smoke.php
 1. Activate the plugin and confirm the three `bt_fan_*` tables exist and are InnoDB.
 2. Add `[bt_fan_vote]` to a page. The six artists show at zero votes before any email is entered.
 3. `fan@mailinator.com` and `not-an-email` are rejected. `noreply@gmail.com` is rejected.
-4. A normal inbox plus the consent box shows "10 votes left".
-5. Cast two votes. Reload. The balance is 8, and the artist total moved by two.
+4. A normal inbox plus the consent box shows "Check your inbox". The message does not open a voting session yet.
+5. Open the link from the mail catcher. The browser returns to the same page, the token is gone from the address bar, and "10 votes left" is shown. Cast two votes. Reload. The balance is 8.
 6. Open a private window, enter the same address with a dot or a `+tag` if it is Gmail. The balance matches.
 7. Spend the rest of the ten votes. The next vote and the next nomination are refused, and the refused name does not appear.
 8. With a second address, nominate a new band. They appear on the board with 1 vote. Nominating that name in a different capitalisation adds another vote and does not create a second artist.
@@ -217,12 +224,29 @@ wp eval-file bin/smoke.php
 | `bt_fan_vote_email_validator` | Add checks on the `EmailValidator` instance |
 | `bt_fan_vote_client_ip` | Supply the client IP when `REMOTE_ADDR` is the proxy |
 | `bt_fan_vote_enqueue_poppins` | Default `false`. Return `true` to load Poppins (400 and 700) from Google Fonts when the site has not already enqueued it |
+| `bt_fan_vote_mail_subject` | Magic-link subject. Receives the address and the URL |
+| `bt_fan_vote_mail_html` | HTML body |
+| `bt_fan_vote_mail_text` | Plain-text body |
+| `bt_fan_vote_mail_from_address` | From address. Defaults to the site admin email |
+| `bt_fan_vote_mail_from_name` | From name. Defaults to the site name |
+| `bt_fan_vote_magic_link_created` | Action fired with the verify URL just before `wp_mail` |
+
+## Email delivery
+
+`wp_mail` needs a working mail transport. On the Black Tartan site that is FluentSMTP (or whichever SMTP plugin is connected). Without it, the inbox state still appears but nothing arrives.
+
+Locally, point WordPress at a mail catcher (MailHog, Mailpit, or `wp-mail-smtp` logging) and add this only if Poppins is not already on the site:
+
+```php
+add_filter('bt_fan_vote_enqueue_poppins', '__return_true');
+```
+
+The verification hop is `/?bt_fv_token=...`. It sends `Cache-Control: no-store` and tells LiteSpeed not to cache it, then redirects to the lineup page. The page shell may be cached; the browser then calls `GET /bt/v1/session` with `cache: 'no-store'`.
 
 ## Later phases
 
 - Cloudflare Turnstile on session start
-- Confirmation email, then either leave phase-1 rows counted or switch new rows to `pending` until `verified_at` is set
-- Expiry of unconfirmed votes via `expires_at`
+- Optionally keep new ballots `pending` until some later review, using `bt_fan_vote_default_vote_status` and `expires_at`
 - Replace the shortcode with the BlockStudio block. Keep the block a client of `bt/v1`
 - A fuller disposable-domain feed if the bundled list is too narrow
 - Network/multisite activation is not set up; this build is one site

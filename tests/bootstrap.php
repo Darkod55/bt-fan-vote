@@ -14,3 +14,4 @@ BlackTartan\FanVote\Autoloader::register();
 
 require __DIR__ . '/Support/Fakes.php';
 require __DIR__ . '/Support/MemoryStores.php';
+require __DIR__ . '/Support/MemoryLoginTokenStore.php';

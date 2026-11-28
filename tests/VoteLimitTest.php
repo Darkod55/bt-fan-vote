@@ -50,7 +50,7 @@ final class VoteLimitTest extends TestCase
             $this->cache,
             10
         );
-        $this->voter = $this->voters->insert('fan@example.com', 'fan@example.com', true, 'ip');
+        $this->voter = $this->voters->insert('fan@example.com', 'fan@example.com', true, 'ip', '2026-01-01 00:00:00');
         $this->artist = $this->artists->insert(
             'Biffy Clyro',
             ArtistNames::key('Biffy Clyro'),
@@ -59,6 +59,21 @@ final class VoteLimitTest extends TestCase
             'seed',
             null
         );
+    }
+
+    public function test_an_unverified_voter_cannot_spend_a_vote(): void
+    {
+        $unverified = $this->voters->insert('new@example.com', 'new@example.com', true, 'ip');
+
+        $vote = $this->service->cast($unverified->id, $this->artist->id);
+        $nomination = $this->service->nominate($unverified->id, 'Another Band');
+
+        $this->assertSame('unverified', $vote->code);
+        $this->assertSame('unverified', $nomination->code);
+        $this->assertSame(10, $vote->votesRemaining);
+        $this->assertSame(0, $unverified->votesUsed);
+        $this->assertSame([], $this->votes->all());
+        $this->assertNull($this->artists->findByKey(ArtistNames::key('Another Band')));
     }
 
     public function test_ten_votes_are_the_whole_campaign_and_the_eleventh_is_refused(): void

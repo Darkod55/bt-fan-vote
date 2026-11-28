@@ -12,7 +12,9 @@ interface VoterStore
 
     public function findById(int $id): ?Voter;
 
-    public function insert(string $normalized, string $original, bool $consent, string $ipHash): Voter;
+    public function insert(string $normalized, string $original, bool $consent, string $ipHash, ?string $verifiedAt = null): Voter;
+
+    public function markVerified(int $voterId, string $verifiedAt): void;
 
     /**
      * Increment votes_used only when it is still below the limit.

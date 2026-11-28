@@ -81,6 +81,9 @@ final class VoteService
         if ($voter === null) {
             return VoteResult::fail('unknown_voter', 0);
         }
+        if ($voter->verifiedAt === null || $voter->verifiedAt === '') {
+            return VoteResult::fail('unverified', $this->remaining($voter));
+        }
 
         $artist = $this->artists->findById($artistId);
         if ($artist === null) {
@@ -109,6 +112,9 @@ final class VoteService
         $voter = $this->voters->findById($voterId);
         if ($voter === null) {
             return VoteResult::fail('unknown_voter', 0);
+        }
+        if ($voter->verifiedAt === null || $voter->verifiedAt === '') {
+            return VoteResult::fail('unverified', $this->remaining($voter));
         }
 
         $existing = $this->artists->findByKey($key);

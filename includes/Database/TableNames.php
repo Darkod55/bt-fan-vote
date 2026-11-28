@@ -32,4 +32,9 @@ final class TableNames
     {
         return $this->prefix . 'bt_fan_artists';
     }
+
+    public function loginTokens(): string
+    {
+        return $this->prefix . 'bt_fan_login_tokens';
+    }
 }

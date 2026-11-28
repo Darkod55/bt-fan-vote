@@ -20,7 +20,7 @@
     box-sizing: border-box;
 }
 
-.bt-fan-vote.bt-fan-vote :is(h1, h2, h4, p, label, button, input) {
+.bt-fan-vote.bt-fan-vote :is(h1, h2, h3, h4, p, label, button, input) {
     font-family: var(--bt-fv-font, "Poppins", sans-serif);
 }
 
@@ -56,7 +56,7 @@
     font-weight: 700;
 }
 
-:where(.bt-fan-vote h2) {
+:where(.bt-fan-vote h3) {
     font-size: var(--e-global-typography-secondary-font-size, inherit);
     font-weight: var(--e-global-typography-secondary-font-weight, inherit);
     font-style: var(--e-global-typography-secondary-font-style, inherit);
@@ -100,6 +100,7 @@
 
 .bt-fan-vote h1,
 .bt-fan-vote h2,
+.bt-fan-vote h3,
 .bt-fan-vote h4,
 .bt-fan-vote p,
 .bt-fan-vote label {

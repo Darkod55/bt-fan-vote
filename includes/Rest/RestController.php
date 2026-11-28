@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace BlackTartan\FanVote\Rest;
 
 use BlackTartan\FanVote\Http\IpHasher;
+use BlackTartan\FanVote\Http\NoCache;
 use BlackTartan\FanVote\Http\SessionCookie;
+use BlackTartan\FanVote\Mail\MagicLinkService;
+use BlackTartan\FanVote\Mail\ReturnUrl;
 use BlackTartan\FanVote\Session\SessionService;
 use BlackTartan\FanVote\Session\SessionToken;
 use BlackTartan\FanVote\Voting\ArtistStore;
@@ -34,6 +37,7 @@ final class RestController
         private ArtistStore $artists,
         private CachedLeaderboard $leaderboard,
         private SessionToken $tokens,
+        private MagicLinkService $links,
         private int $limit,
     ) {
         $this->cookie = new SessionCookie($tokens);
@@ -58,6 +62,12 @@ final class RestController
                 'callback' => [$this, 'startSession'],
                 'permission_callback' => [$this, 'canWrite'],
             ],
+        ]);
+
+        register_rest_route('bt/v1', '/verify', [
+            'methods' => 'POST',
+            'callback' => [$this, 'verify'],
+            'permission_callback' => [$this, 'canWrite'],
         ]);
 
         register_rest_route('bt/v1', '/session/logout', [
@@ -107,12 +117,16 @@ final class RestController
      */
     public function currentSession(\WP_REST_Request $request): \WP_REST_Response|\WP_Error
     {
+        NoCache::send();
         $voter = $this->voterFromRequest($request);
-        if (!$voter instanceof Voter) {
+        if (!$voter instanceof Voter || $voter->verifiedAt === null) {
             return $this->error('no_session', __('Enter your email to vote.', 'bt-fan-vote'));
         }
 
-        return $this->sessionResponse($voter, false, null);
+        $response = $this->sessionResponse($voter, false, null);
+        $response->header('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
     /**
@@ -135,25 +149,67 @@ final class RestController
 
         $email = $this->emailParam($request);
         $consent = $this->consentParam($request);
+        if (!$consent) {
+            return $this->error('consent_required', __('Please confirm we can store your email for this campaign.', 'bt-fan-vote'));
+        }
         $result = $this->sessions->start($email, $consent, $this->ips->hash($this->ips->clientIp()));
         if (!$result->ok || !$result->voter instanceof Voter) {
             return $this->error($result->code, $result->message);
         }
 
         if ($result->created) {
-            /**
-             * TODO(phase-2): send a confirmation email.
-             * verified_at is left null on purpose. Votes are stored as "counted"
-             * unless `bt_fan_vote_default_vote_status` returns "pending".
-             * The leaderboard ignores every other status, and expires_at can
-             * drop unconfirmed rows later without deleting the audit trail.
-             */
             do_action('bt_fan_vote_voter_registered', $result->voter->id, $result->voter->emailOriginal, $request);
         }
 
-        $token = $this->cookie->issue($result->voter->id);
+        $returnUrl = ReturnUrl::clean((string) $request->get_param('return_url'), home_url('/'));
+        $sent = $this->links->requestLink(
+            $result->voter->id,
+            $email,
+            $returnUrl,
+            $this->ips->hash($this->ips->clientIp()),
+            time(),
+            $result->voter->emailNormalized
+        );
+        NoCache::send();
+        $response = new \WP_REST_Response([
+            'status' => 'check_inbox',
+            'sent' => $sent['sent'],
+            'retry_after' => $sent['retry_after'],
+        ]);
+        $response->header('Cache-Control', 'no-store, private');
 
-        return $this->sessionResponse($result->voter, $result->created, $token, $result->votesRemaining);
+        return $response;
+    }
+
+    /**
+     * @return \WP_REST_Response|\WP_Error
+     */
+    public function verify(\WP_REST_Request $request): \WP_REST_Response|\WP_Error
+    {
+        NoCache::send();
+        $raw = $request->get_param('token');
+        $raw = is_string($raw) ? $raw : '';
+        $opened = $this->links->openLink($raw, time());
+        if (!$opened->ok || $opened->voterId === null) {
+            return $this->error(
+                'invalid_link',
+                __('This link is no longer valid. Enter your email and we will send a new one.', 'bt-fan-vote')
+            );
+        }
+
+        $voter = $this->voters->findById($opened->voterId);
+        if (!$voter instanceof Voter || $voter->verifiedAt === null) {
+            return $this->error(
+                'invalid_link',
+                __('This link is no longer valid. Enter your email and we will send a new one.', 'bt-fan-vote')
+            );
+        }
+
+        $token = $this->cookie->issue($voter->id);
+        $response = $this->sessionResponse($voter, false, $token);
+        $response->header('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
     public function logout(): \WP_REST_Response
@@ -168,9 +224,9 @@ final class RestController
      */
     public function vote(\WP_REST_Request $request): \WP_REST_Response|\WP_Error
     {
-        $voter = $this->voterFromRequest($request);
-        if (!$voter instanceof Voter) {
-            return $this->error('no_session', __('Enter your email to vote.', 'bt-fan-vote'));
+        $voter = $this->requireVerified($request);
+        if ($voter instanceof \WP_Error) {
+            return $voter;
         }
 
         $artistId = absint($request->get_param('artist_id'));
@@ -191,9 +247,9 @@ final class RestController
      */
     public function nominate(\WP_REST_Request $request): \WP_REST_Response|\WP_Error
     {
-        $voter = $this->voterFromRequest($request);
-        if (!$voter instanceof Voter) {
-            return $this->error('no_session', __('Enter your email to vote.', 'bt-fan-vote'));
+        $voter = $this->requireVerified($request);
+        if ($voter instanceof \WP_Error) {
+            return $voter;
         }
 
         $name = $this->textParam($request, 'name');
@@ -214,12 +270,33 @@ final class RestController
      */
     public function leaderboard(): \WP_REST_Response
     {
+        NoCache::send();
         $response = new \WP_REST_Response([
             'artists' => $this->leaderboard->get(),
         ]);
-        $response->header('Cache-Control', 'no-store');
+        $response->header('Cache-Control', 'no-store, private');
 
         return $response;
+    }
+
+    /**
+     * @return Voter|\WP_Error
+     */
+    private function requireVerified(\WP_REST_Request $request): Voter|\WP_Error
+    {
+        NoCache::send();
+        $voter = $this->voterFromRequest($request);
+        if (!$voter instanceof Voter) {
+            return $this->error('no_session', __('Enter your email to vote.', 'bt-fan-vote'));
+        }
+        if ($voter->verifiedAt === null) {
+            return $this->error(
+                'unverified',
+                __('Confirm your email before you vote. Check your inbox for the link.', 'bt-fan-vote')
+            );
+        }
+
+        return $voter;
     }
 
     private function voterFromRequest(\WP_REST_Request $request): ?Voter
@@ -270,6 +347,8 @@ final class RestController
             'bad_status' => __('That vote could not be accepted.', 'bt-fan-vote'),
             'unknown_voter' => __('Enter your email to vote.', 'bt-fan-vote'),
             'no_session' => __('Enter your email to vote.', 'bt-fan-vote'),
+            'unverified' => __('Confirm your email before you vote. Check your inbox for the link.', 'bt-fan-vote'),
+            'invalid_link' => __('This link is no longer valid. Enter your email and we will send a new one.', 'bt-fan-vote'),
             'human_check' => __('Confirm you are human and try again.', 'bt-fan-vote'),
         ];
 
@@ -277,6 +356,8 @@ final class RestController
             'rate_limited' => 429,
             'exhausted' => 409,
             'no_session', 'unknown_voter' => 401,
+            'unverified' => 403,
+            'invalid_link' => 400,
             'unknown_artist', 'hidden' => 404,
             'human_check' => 403,
             default => 400,

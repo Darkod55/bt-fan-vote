@@ -9,8 +9,8 @@ defined('ABSPATH') || exit;
 /**
  * dbDelta-ready CREATE TABLE statements.
  *
- * verified_at stays null until a later phase confirms the inbox.
- * Vote rows default to status "counted" so phase 1 works without mail.
+ * verified_at is set when a magic link is used. Votes require that timestamp.
+ * Vote rows default to status "counted".
  * Set status to "pending" (and optionally expires_at) to keep unconfirmed
  * ballots in the audit table without showing them on the leaderboard.
  */
@@ -69,6 +69,18 @@ final class Schema
   PRIMARY KEY  (id),
   UNIQUE KEY name_key (name_key),
   KEY status (status)
+)",
+            "CREATE TABLE {$prefix}bt_fan_login_tokens (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  voter_id bigint(20) unsigned NOT NULL,
+  token_hash char(64) NOT NULL,
+  return_url varchar(500) NOT NULL,
+  expires_at datetime NOT NULL,
+  used_at datetime NULL DEFAULT NULL,
+  created_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY token_hash (token_hash),
+  KEY voter_id (voter_id)
 )",
         ];
     }

@@ -39,6 +39,38 @@ function bt_smoke_request(string $method, string $route, array $params, string $
     return $response;
 }
 
+function bt_smoke_request_link(string $email, bool $consent, string $nonce): string
+{
+    $GLOBALS['bt_smoke_link'] = null;
+    $started = bt_smoke_request('POST', '/bt/v1/session', [
+        'email' => $email,
+        'consent' => $consent,
+        'return_url' => 'http://localhost/lineup/?bt_fv_token=stale',
+    ], $nonce);
+    bt_smoke_assert($started->get_status() === 200, 'check-inbox response for ' . $email);
+    bt_smoke_assert(($started->get_data()['status'] ?? '') === 'check_inbox', 'status is check_inbox for ' . $email);
+    bt_smoke_assert(($started->get_data()['sent'] ?? null) === true, 'magic link was sent for ' . $email);
+    $link = $GLOBALS['bt_smoke_link'] ?? null;
+    bt_smoke_assert(is_string($link) && str_contains((string) $link, 'bt_fv_token='), 'magic link URL captured');
+    $query = wp_parse_url((string) $link, PHP_URL_QUERY);
+    parse_str((string) $query, $args);
+
+    return rawurldecode((string) ($args['bt_fv_token'] ?? ''));
+}
+
+function bt_smoke_verify(string $raw, string $nonce): string
+{
+    $verify = bt_smoke_request('POST', '/bt/v1/verify', ['token' => $raw], $nonce);
+    bt_smoke_assert($verify->get_status() === 200, 'magic link verifies');
+    bt_smoke_assert(($verify->get_data()['verified'] ?? null) === true, 'voter is verified');
+    $token = (string) ($verify->get_data()['token'] ?? '');
+    bt_smoke_assert($token !== '', 'verified session token');
+    $again = bt_smoke_request('POST', '/bt/v1/verify', ['token' => $raw], $nonce);
+    bt_smoke_assert($again->get_status() === 400, 'magic link is single-use');
+
+    return $token;
+}
+
 function bt_smoke_assert(bool $condition, string $message): void
 {
     if ($condition) {
@@ -100,24 +132,30 @@ foreach (['Biffy Clyro', 'Lewis Capaldi', 'Paolo Nutini', 'Calvin Harris', 'The 
     bt_smoke_assert(in_array($seedName, $publicNames, true), $seedName . ' is on the board');
 }
 
-$started = bt_smoke_request('POST', '/bt/v1/session', [
-    'email' => $dotted,
-    'consent' => true,
+add_action('bt_fan_vote_magic_link_created', static function (string $url): void {
+    $GLOBALS['bt_smoke_link'] = $url;
+});
+add_filter('pre_wp_mail', static fn (): bool => true);
+
+$early = bt_smoke_request('POST', '/bt/v1/vote', [
+    'artist_id' => 1,
 ], $nonce);
-bt_smoke_assert($started->get_status() === 200, 'dotted Gmail address can start a session');
-$startData = $started->get_data();
-bt_smoke_assert(($startData['votes_remaining'] ?? null) === 10, 'new voter has 10 votes');
-bt_smoke_assert(($startData['verified'] ?? null) === false, 'verified_at starts empty');
-bt_smoke_assert(is_string($startData['token'] ?? null) && $startData['token'] !== '', 'session returns a signed token');
-$token = (string) $startData['token'];
+bt_smoke_assert($early->get_status() === 401, 'voting before a verified session is refused');
+
+$raw = bt_smoke_request_link($dotted, true, $nonce);
+$token = bt_smoke_verify($raw, $nonce);
+$session = bt_smoke_request('GET', '/bt/v1/session', [], $nonce, $token);
+bt_smoke_assert($session->get_status() === 200, 'verified session loads');
+bt_smoke_assert((int) ($session->get_data()['votes_remaining'] ?? -1) === 10, 'new voter has 10 votes');
 
 $again = bt_smoke_request('POST', '/bt/v1/session', [
     'email' => $alias,
-    'consent' => false,
+    'consent' => true,
+    'return_url' => 'http://localhost/lineup/',
 ], $nonce);
-bt_smoke_assert($again->get_status() === 200, 'googlemail alias finds the same voter');
-bt_smoke_assert(($again->get_data()['created'] ?? null) === false, 'alias does not create a second voter');
-bt_smoke_assert(($again->get_data()['votes_remaining'] ?? null) === 10, 'alias sees the same balance');
+bt_smoke_assert($again->get_status() === 200, 'googlemail alias is accepted');
+bt_smoke_assert(($again->get_data()['status'] ?? '') === 'check_inbox', 'alias gets the same check-inbox response');
+bt_smoke_assert(($again->get_data()['sent'] ?? null) === false, 'alias resend is inside the cooldown');
 
 $voterRows = (int) $wpdb->get_var($wpdb->prepare(
     "SELECT COUNT(*) FROM `{$voters}` WHERE email_normalized = %s",
@@ -165,12 +203,8 @@ $returned = bt_smoke_request('GET', '/bt/v1/session', [], $nonce, $token);
 bt_smoke_assert($returned->get_status() === 200, 'returning token loads the session');
 bt_smoke_assert((int) ($returned->get_data()['votes_remaining'] ?? -1) === 0, 'returning voter sees zero votes left');
 
-$fresh = bt_smoke_request('POST', '/bt/v1/session', [
-    'email' => $nominator,
-    'consent' => true,
-], $nonce);
-bt_smoke_assert($fresh->get_status() === 200, 'second voter can start a session');
-$freshToken = (string) ($fresh->get_data()['token'] ?? '');
+$freshRaw = bt_smoke_request_link($nominator, true, $nonce);
+$freshToken = bt_smoke_verify($freshRaw, $nonce);
 
 $nominee = 'Wave ' . $uniq;
 $created = bt_smoke_request('POST', '/bt/v1/nominate', [

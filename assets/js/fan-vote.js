@@ -7,7 +7,9 @@
 
     var token = '';
     var session = null;
+    var pending = null;
     var busy = false;
+    var resendTimer = null;
 
     function format(template, values) {
         return String(template).replace(/%(\d+)\$s/g, function (_, index) {
@@ -27,6 +29,7 @@
         return fetch(url, {
             method: options && options.method ? options.method : 'GET',
             credentials: 'same-origin',
+            cache: 'no-store',
             headers: headers,
             body: options && options.body ? JSON.stringify(options.body) : undefined
         }).then(function (response) {
@@ -51,6 +54,31 @@
             return config.i18n.voteLeft;
         }
         return format(config.i18n.votesLeft, [String(count)]);
+    }
+
+    function pageUrl() {
+        var url = new URL(window.location.href);
+        ['bt_fv_token', 'bt_fv_link', 'bt_fv_verified'].forEach(function (key) {
+            url.searchParams.delete(key);
+        });
+        return url.toString();
+    }
+
+    function stripVerifyParams() {
+        if (!window.history || !window.history.replaceState) {
+            return;
+        }
+        var current = new URL(window.location.href);
+        var dirty = false;
+        ['bt_fv_token', 'bt_fv_link', 'bt_fv_verified'].forEach(function (key) {
+            if (current.searchParams.has(key)) {
+                dirty = true;
+                current.searchParams.delete(key);
+            }
+        });
+        if (dirty) {
+            window.history.replaceState({}, '', current.toString());
+        }
     }
 
     function setStatus(message) {
@@ -91,7 +119,7 @@
         var boardCol = document.createElement('div');
         boardCol.className = 'bt-fan-vote-board';
 
-        var heading = document.createElement('h2');
+        var heading = document.createElement('h3');
         heading.setAttribute('data-heading', '');
         heading.textContent = config.i18n.heading;
         var list = document.createElement('div');
@@ -99,7 +127,7 @@
 
         var nominate = document.createElement('div');
         nominate.className = 'bt-panel';
-        var nominateTitle = document.createElement('h2');
+        var nominateTitle = document.createElement('h3');
         nominateTitle.textContent = config.i18n.missing;
         var nominateHelp = document.createElement('p');
         nominateHelp.textContent = config.i18n.nominateHelp;
@@ -134,6 +162,10 @@
             return;
         }
         gate.textContent = '';
+        if (!session && pending) {
+            renderInbox(gate);
+            return;
+        }
         if (!session) {
             var label = document.createElement('label');
             label.htmlFor = 'bt-fan-vote-email';
@@ -179,6 +211,7 @@
             }).then(function () {
                 token = '';
                 session = null;
+                pending = null;
                 renderGate();
                 syncButtons();
                 setStatus('');
@@ -186,6 +219,52 @@
         });
         gate.append(meta, logout);
         syncButtons();
+    }
+
+    function renderInbox(gate) {
+        if (resendTimer) {
+            clearInterval(resendTimer);
+            resendTimer = null;
+        }
+        var title = document.createElement('h3');
+        title.textContent = config.i18n.checkInbox;
+        var help = document.createElement('p');
+        help.textContent = format(config.i18n.checkInboxHelp, [pending.email]);
+        var resend = document.createElement('button');
+        resend.type = 'button';
+        var wait = Number(pending.retryAfter) || 0;
+        function paint() {
+            if (wait > 0) {
+                resend.disabled = true;
+                resend.textContent = format(config.i18n.resendWait, [String(wait)]);
+            } else {
+                resend.disabled = false;
+                resend.textContent = config.i18n.resend;
+            }
+        }
+        paint();
+        if (wait > 0) {
+            resendTimer = setInterval(function () {
+                wait -= 1;
+                if (wait <= 0) {
+                    clearInterval(resendTimer);
+                    resendTimer = null;
+                }
+                paint();
+            }, 1000);
+        }
+        resend.addEventListener('click', function () {
+            startSession(pending.email, true);
+        });
+        var different = document.createElement('button');
+        different.type = 'button';
+        different.className = 'bt-secondary';
+        different.textContent = config.i18n.differentEmail;
+        different.addEventListener('click', function () {
+            pending = null;
+            renderGate();
+        });
+        gate.append(title, help, resend, different);
     }
 
     function syncButtons() {
@@ -260,10 +339,15 @@
     }
 
     function remember(payload) {
+        if (!payload || !payload.verified) {
+            return;
+        }
+        pending = null;
         session = {
             email: payload.email,
             votes_remaining: Number(payload.votes_remaining),
-            limit: Number(payload.limit || config.limit)
+            limit: Number(payload.limit || config.limit),
+            verified: true
         };
         if (payload.token) {
             token = payload.token;
@@ -287,10 +371,23 @@
         setStatus(config.i18n.working);
         api(config.endpoints.session, {
             method: 'POST',
-            body: { email: email, consent: consent }
+            body: { email: email, consent: consent, return_url: pageUrl() }
         }).then(function (payload) {
+            if (payload.status === 'check_inbox') {
+                pending = {
+                    email: email,
+                    retryAfter: Number(payload.retry_after) || 60
+                };
+                session = null;
+                token = '';
+                renderGate();
+                setStatus('');
+                return;
+            }
             remember(payload);
-            setStatus(remainingText(session.votes_remaining));
+            if (session) {
+                setStatus(remainingText(session.votes_remaining));
+            }
         }).catch(function (error) {
             setStatus(error.message || config.i18n.failed);
         }).finally(function () {
@@ -360,8 +457,13 @@
         });
     }
 
+    var linkProblem = new URLSearchParams(window.location.search).get('bt_fv_link');
     shell();
     loadBoard();
+    stripVerifyParams();
+    if (linkProblem) {
+        setStatus(config.i18n.linkInvalid);
+    }
     api(config.endpoints.session).then(function (payload) {
         remember(payload);
     }).catch(function () {

@@ -15,8 +15,8 @@ defined('ABSPATH') || exit;
  *
  * TODO(phase-2): Cloudflare Turnstile is intentionally not in this class.
  * Hook `bt_fan_vote_verify_human` from the REST session endpoint.
- * TODO(phase-2): confirmation mail is a separate step. Leave verified_at null
- * and switch new ballots to status "pending" when that lands.
+ * Confirmation mail is sent by MagicLinkMailer. verified_at stays null
+ * until the link is opened. Turnstile is still a later step.
  */
 final class EmailValidator
 {

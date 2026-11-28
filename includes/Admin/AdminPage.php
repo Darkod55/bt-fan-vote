@@ -112,7 +112,7 @@ final class AdminPage
             $slotsUsed
         )) . '</p>';
         echo '<p class="description">' . esc_html__(
-            'Phase 1 counts a vote as soon as it is cast. verified_at stays empty until confirmation email is added. Hidden artists leave the public leaderboard; their rows stay in the audit trail.',
+            'Votes count after the fan confirms their email. Hidden artists leave the public leaderboard; their rows stay in the audit trail.',
             'bt-fan-vote'
         ) . '</p>';
 

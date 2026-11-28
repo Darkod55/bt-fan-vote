@@ -38,16 +38,34 @@ final class MemoryVoterStore implements VoterStore
         return $this->byId[$id] ?? null;
     }
 
-    public function insert(string $normalized, string $original, bool $consent, string $ipHash): Voter
+    public function insert(string $normalized, string $original, bool $consent, string $ipHash, ?string $verifiedAt = null): Voter
     {
         if ($this->findByEmail($normalized) !== null) {
             throw new DuplicateVoterException($normalized);
         }
 
-        $voter = new Voter($this->next++, $normalized, $original, 0, $consent, null, $ipHash);
+        $voter = new Voter($this->next++, $normalized, $original, 0, $consent, $verifiedAt, $ipHash);
         $this->byId[$voter->id] = $voter;
 
         return $voter;
+    }
+
+    public function markVerified(int $voterId, string $verifiedAt): void
+    {
+        $current = $this->byId[$voterId] ?? null;
+        if ($current === null || ($current->verifiedAt !== null && $current->verifiedAt !== '')) {
+            return;
+        }
+
+        $this->byId[$voterId] = new Voter(
+            $current->id,
+            $current->emailNormalized,
+            $current->emailOriginal,
+            $current->votesUsed,
+            $current->consent,
+            $verifiedAt,
+            $current->ipHash
+        );
     }
 
     public function consumeSlot(int $voterId, int $limit): ?int

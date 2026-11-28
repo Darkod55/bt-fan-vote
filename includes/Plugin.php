@@ -8,6 +8,7 @@ use BlackTartan\FanVote\Admin\AdminPage;
 use BlackTartan\FanVote\Database\TransientLeaderboardCache;
 use BlackTartan\FanVote\Database\WpdbArtistStore;
 use BlackTartan\FanVote\Database\WpdbBallotSource;
+use BlackTartan\FanVote\Database\WpdbLoginTokenStore;
 use BlackTartan\FanVote\Database\WpdbUnitOfWork;
 use BlackTartan\FanVote\Database\WpdbVoteStore;
 use BlackTartan\FanVote\Database\WpdbVoterStore;
@@ -19,6 +20,11 @@ use BlackTartan\FanVote\Email\EmailValidator;
 use BlackTartan\FanVote\Email\JunkLocalPartCheck;
 use BlackTartan\FanVote\Email\TransientRateLimiter;
 use BlackTartan\FanVote\Frontend\Shortcode;
+use BlackTartan\FanVote\Http\MagicLinkRedirect;
+use BlackTartan\FanVote\Mail\MagicLinkMailer;
+use BlackTartan\FanVote\Mail\MagicLinkService;
+use BlackTartan\FanVote\Mail\SendWindow;
+use BlackTartan\FanVote\Mail\TransientSendLog;
 use BlackTartan\FanVote\Rest\RestController;
 use BlackTartan\FanVote\Session\SessionService;
 use BlackTartan\FanVote\Session\SessionToken;
@@ -63,8 +69,20 @@ final class Plugin
             new WpdbBallotSource($artists, $voteRows, new Leaderboard()),
             $cache
         );
+        $links = new MagicLinkService(
+            new WpdbLoginTokenStore(),
+            $voters,
+            new TransientSendLog('bt_fv_mse_'),
+            new TransientSendLog('bt_fv_msi_'),
+            new SendWindow(60, 5),
+            new SendWindow(0, 8),
+            new MagicLinkMailer(),
+            self::magicLinkPrefix(),
+            45 * MINUTE_IN_SECONDS
+        );
 
-        (new RestController($sessions, $voting, $voters, $artists, $leaderboard, $tokens, $limit))->hooks();
+        (new RestController($sessions, $voting, $voters, $artists, $leaderboard, $tokens, $links, $limit))->hooks();
+        (new MagicLinkRedirect($links, $tokens))->hooks();
         (new Shortcode($limit))->hooks();
 
         if (is_admin()) {
@@ -95,6 +113,14 @@ final class Plugin
         }
 
         return 'bt-fan-vote-dev-key';
+    }
+
+    private static function magicLinkPrefix(): string
+    {
+        $home = function_exists('home_url') ? home_url('/') : '/';
+        $separator = str_contains($home, '?') ? '&' : '?';
+
+        return $home . $separator . 'bt_fv_token=';
     }
 
     private static function validator(): EmailValidator
