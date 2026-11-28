@@ -24,21 +24,28 @@ The shortcode does not paint a page background. Drop it into the dark Elementor 
 
 ### Typography and colour
 
-The plugin does not set a font family, and it does not hard-code heading sizes or weights. The title is an `h1`, section headings are `h2`, artist names are `h3`, and copy, labels, and buttons are `p`, `label`, and `button`. Typography rules are wrapped in `:where()`, so their specificity is zero and an Elementor kit or theme selector wins. When those globals exist they are used, each with an `inherit` fallback:
+Inside `.bt-fan-vote` the family is Poppins, not the site global (so it does not pick up DIN Arabic). It is exposed as `--bt-fv-font`, which defaults to `"Poppins", sans-serif`. The title is an `h1` at weight 700. Section headings are `h2`, artist names are `h3`, and copy, labels, and buttons are `p`, `label`, and `button`. Size, line-height, and letter-spacing still follow Elementor when the kit defines them, via `:where()` so the kit wins:
 
 | Element | Elementor variables |
 | --- | --- |
-| `h1` | `--e-global-typography-primary-*` |
+| `h1` (size and spacing; weight stays 700) | `--e-global-typography-primary-*` |
 | `h2` | `--e-global-typography-secondary-*` |
 | `h3`, `p`, fields | `--e-global-typography-text-*` |
 | `label`, `button` | `--e-global-typography-accent-*` |
 
-Eyebrow, rank, and genre use a small `em` size so they scale with whatever type they inherit.
+Rank and genre use a small `em` size so they scale with the inherited size.
 
-Colours are the plugin's, and they are the override point. In Additional CSS or the Elementor page:
+The plugin does not load Poppins from Google Fonts. If the site already serves that family, `font-family: Poppins` uses it. If it does not, opt in with the `bt_fan_vote_enqueue_poppins` filter. That enqueues weights 400 and 700 only when no style handle or URL already mentions Poppins:
+
+```php
+add_filter('bt_fan_vote_enqueue_poppins', '__return_true');
+```
+
+Colours and the family are the override point. In Additional CSS or the Elementor page:
 
 ```css
 .bt-fan-vote {
+    --bt-fv-font: "Poppins", sans-serif;
     --bt-fv-text: #fff;
     --bt-fv-text-soft: #bbb;
     --bt-fv-accent: #ffb51b;
@@ -209,6 +216,7 @@ wp eval-file bin/smoke.php
 | `bt_fan_vote_junk_local_parts` | Replace or extend the local-part blocklist |
 | `bt_fan_vote_email_validator` | Add checks on the `EmailValidator` instance |
 | `bt_fan_vote_client_ip` | Supply the client IP when `REMOTE_ADDR` is the proxy |
+| `bt_fan_vote_enqueue_poppins` | Default `false`. Return `true` to load Poppins (400 and 700) from Google Fonts when the site has not already enqueued it |
 
 ## Later phases
 

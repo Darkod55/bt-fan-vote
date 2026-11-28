@@ -66,6 +66,7 @@ final class Shortcode
         if (!wp_style_is('bt-fan-vote', 'registered') || !wp_script_is('bt-fan-vote', 'registered')) {
             $this->registerAssets();
         }
+        $this->maybeEnqueuePoppins();
         wp_enqueue_style('bt-fan-vote');
         wp_enqueue_script('bt-fan-vote');
         if ($this->configured) {
@@ -84,8 +85,6 @@ final class Shortcode
                 'leaderboard' => rest_url('bt/v1/leaderboard'),
             ],
             'i18n' => [
-                'eyebrow' => __('Black Tartan / Fan choice', 'bt-fan-vote'),
-                'pill' => __('Fan vote', 'bt-fan-vote'),
                 'titleLead' => __('You pick', 'bt-fan-vote'),
                 'titleAccent' => __('the lineup.', 'bt-fan-vote'),
                 'intro' => __('Which artist would you love to see? Vote for a favourite or nominate someone new. Your email has ten votes for the whole campaign.', 'bt-fan-vote'),
@@ -119,5 +118,56 @@ final class Shortcode
             'window.btFanVote = ' . wp_json_encode($config) . ';',
             'before'
         );
+    }
+
+    /**
+     * Poppins is not loaded from Google by default. The site stylesheet
+     * usually already provides it. Return true from `bt_fan_vote_enqueue_poppins`
+     * to load weights 400 and 700, and only when no queued style already
+     * mentions Poppins.
+     */
+    private function maybeEnqueuePoppins(): void
+    {
+        $enqueue = apply_filters('bt_fan_vote_enqueue_poppins', false);
+        if ($enqueue !== true || $this->poppinsAlreadyPresent()) {
+            return;
+        }
+
+        wp_enqueue_style(
+            'bt-fan-vote-poppins',
+            'https://fonts.googleapis.com/css2?family=Poppins:wght@400;700&display=swap',
+            [],
+            null
+        );
+    }
+
+    private function poppinsAlreadyPresent(): bool
+    {
+        if (!function_exists('wp_styles')) {
+            return false;
+        }
+
+        $styles = wp_styles();
+        if (!$styles instanceof \WP_Styles) {
+            return false;
+        }
+
+        $handles = array_unique(array_merge(
+            $styles->queue,
+            array_keys($styles->registered)
+        ));
+        foreach ($handles as $handle) {
+            $handle = (string) $handle;
+            if (stripos($handle, 'poppins') !== false) {
+                return true;
+            }
+            $registered = $styles->registered[$handle] ?? null;
+            $src = is_object($registered) ? (string) $registered->src : '';
+            if ($src !== '' && stripos($src, 'poppins') !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

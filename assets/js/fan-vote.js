@@ -68,15 +68,6 @@
         var introCol = document.createElement('div');
         introCol.className = 'bt-fan-vote-intro';
 
-        var header = document.createElement('header');
-        var eyebrow = document.createElement('span');
-        eyebrow.className = 'bt-eyebrow';
-        eyebrow.textContent = config.i18n.eyebrow;
-        var pill = document.createElement('span');
-        pill.className = 'bt-pill';
-        pill.textContent = config.i18n.pill;
-        header.append(eyebrow, pill);
-
         var title = document.createElement('h1');
         title.append(document.createTextNode((config.i18n.titleLead || 'You pick') + ' '));
         var gold = document.createElement('span');
@@ -95,7 +86,7 @@
         status.setAttribute('data-status', '');
         status.setAttribute('aria-live', 'polite');
 
-        introCol.append(header, title, intro, gate, status);
+        introCol.append(title, intro, gate, status);
 
         var boardCol = document.createElement('div');
         boardCol.className = 'bt-fan-vote-board';

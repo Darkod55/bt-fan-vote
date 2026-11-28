@@ -1,9 +1,10 @@
 /*
- * Layout, surfaces, and colour only.
- * Type comes from the theme or Elementor globals. Rules that set a font
- * use :where() so a kit or theme selector wins.
+ * Layout, surfaces, and colour. The family is Poppins (--bt-fv-font).
+ * Size, line-height, and letter-spacing still follow Elementor globals
+ * when the kit defines them. Those rules use :where() so the kit wins.
  */
 .bt-fan-vote {
+    --bt-fv-font: "Poppins", sans-serif;
     --bt-fv-text: #fff;
     --bt-fv-text-soft: #bbb;
     --bt-fv-accent: #ffb51b;
@@ -15,7 +16,12 @@
     --bt-fv-track: #444;
     background: transparent;
     color: var(--bt-fv-text);
+    font-family: var(--bt-fv-font, "Poppins", sans-serif);
     box-sizing: border-box;
+}
+
+.bt-fan-vote.bt-fan-vote :is(h1, h2, h3, p, label, button, input) {
+    font-family: var(--bt-fv-font, "Poppins", sans-serif);
 }
 
 .bt-fan-vote *,
@@ -36,18 +42,9 @@
     top: 1.5rem;
 }
 
-.bt-fan-vote header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-/* Specificity stays at zero so a theme or Elementor kit rule wins. */
+/* Specificity stays at zero so a theme or Elementor kit rule wins on size. */
 :where(.bt-fan-vote h1) {
-    font-family: var(--e-global-typography-primary-font-family, inherit);
     font-size: var(--e-global-typography-primary-font-size, inherit);
-    font-weight: var(--e-global-typography-primary-font-weight, inherit);
     font-style: var(--e-global-typography-primary-font-style, inherit);
     line-height: var(--e-global-typography-primary-line-height, inherit);
     letter-spacing: var(--e-global-typography-primary-letter-spacing, inherit);
@@ -55,8 +52,11 @@
     margin: 0.5em 0;
 }
 
+.bt-fan-vote.bt-fan-vote h1 {
+    font-weight: 700;
+}
+
 :where(.bt-fan-vote h2) {
-    font-family: var(--e-global-typography-secondary-font-family, inherit);
     font-size: var(--e-global-typography-secondary-font-size, inherit);
     font-weight: var(--e-global-typography-secondary-font-weight, inherit);
     font-style: var(--e-global-typography-secondary-font-style, inherit);
@@ -67,7 +67,6 @@
 }
 
 :where(.bt-fan-vote h3) {
-    font-family: var(--e-global-typography-text-font-family, inherit);
     font-size: var(--e-global-typography-text-font-size, inherit);
     font-weight: var(--e-global-typography-text-font-weight, inherit);
     font-style: var(--e-global-typography-text-font-style, inherit);
@@ -78,7 +77,6 @@
 }
 
 :where(.bt-fan-vote p) {
-    font-family: var(--e-global-typography-text-font-family, inherit);
     font-size: var(--e-global-typography-text-font-size, inherit);
     font-weight: var(--e-global-typography-text-font-weight, inherit);
     font-style: var(--e-global-typography-text-font-style, inherit);
@@ -88,7 +86,6 @@
 
 :where(.bt-fan-vote label),
 :where(.bt-fan-vote button) {
-    font-family: var(--e-global-typography-accent-font-family, inherit);
     font-size: var(--e-global-typography-accent-font-size, inherit);
     font-weight: var(--e-global-typography-accent-font-weight, inherit);
     font-style: var(--e-global-typography-accent-font-style, inherit);
@@ -107,20 +104,6 @@
 
 .bt-fan-vote h1 span {
     color: var(--bt-fv-accent);
-}
-
-.bt-fan-vote .bt-eyebrow {
-    color: var(--bt-fv-accent);
-    font-size: 0.8em;
-}
-
-.bt-fan-vote .bt-pill {
-    background: var(--bt-fv-card);
-    color: var(--bt-fv-text-soft);
-    padding: 0.4em 0.75em;
-    border-radius: 999px;
-    font-size: 0.8em;
-    white-space: nowrap;
 }
 
 .bt-fan-vote .bt-panel {
@@ -216,7 +199,7 @@
     border-radius: 0.5rem;
     padding: 0.8em;
     width: 100%;
-    font-family: var(--e-global-typography-text-font-family, inherit);
+    font-family: var(--bt-fv-font, "Poppins", sans-serif);
     font-size: var(--e-global-typography-text-font-size, inherit);
     font-weight: var(--e-global-typography-text-font-weight, inherit);
     line-height: var(--e-global-typography-text-line-height, inherit);
