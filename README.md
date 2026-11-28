@@ -1,1 +1,193 @@
-# bt-fan-vote
+# Black Tartan Fan Vote
+
+Phase 1 of **You Pick The Lineup** for the Black Tartan site. Fans pick a Scottish city, see that city's leaderboard, and spend a shared pool of **10 votes** on artists. Nominating someone new costs one vote and adds them to every city.
+
+The leaderboard is public. Voting and nominating require an email. The ten-vote cap is enforced in MySQL with a conditional `UPDATE`, not in the browser.
+
+This build is a shortcode plus a REST API so it can be tried on a local WordPress. The campaign UI is meant to move later to a BlockStudio block (Alpine and Tailwind in the Sage theme) that calls the same `bt/v1` endpoints.
+
+## Requirements
+
+- WordPress 6.2 or newer
+- PHP 8.1 or newer
+- MySQL or MariaDB with InnoDB (the vote cap depends on row-level transactions)
+
+## Install
+
+1. Copy this directory to `wp-content/plugins/bt-fan-vote`. The main file is `bt-fan-vote.php` in that folder.
+2. Activate **Black Tartan Fan Vote**. Activation creates three tables and seeds the six demo artists at zero votes.
+3. Put `[bt_fan_vote]` on a page.
+
+The demo's starting numbers (Glasgow at 200-odd votes, and so on) were browser-only sample data. They are not imported. A new campaign starts at zero so every vote on the board is a real one.
+
+Deactivating the plugin does not delete votes. It only clears the leaderboard cache.
+
+## How a fan votes
+
+1. The page loads the leaderboard for the selected city with no email.
+2. The fan enters an email and ticks the consent box. That opens a session.
+3. Each later visit with the same email (including Gmail dots, `+tags`, and `googlemail.com`) shows the votes they have left. Three votes earlier means seven left.
+4. A vote or a nomination spends one of the ten. The pool is for the whole campaign, across every city. At zero the API refuses both.
+5. Nominating a name that is already on the board, ignoring case and extra spaces, votes for that artist instead of adding a duplicate. A genuinely new name is stored as a fan nomination, shown in every city, with one vote in the city that nominated them.
+6. An admin can hide a nomination. Hidden artists disappear from the public board and cannot take new votes. The old rows stay in the audit table.
+
+The session is an HttpOnly `SameSite=Lax` cookie named `bt_fan_vote_session`, valid for 30 days. The start-session response also includes the signed token so a non-browser client can send `X-BT-Fan-Vote-Token`. The token carries a voter id and an expiry, not the email address.
+
+## Email checks
+
+`EmailValidator` runs a fixed pipeline. Extra rules can be inserted with `addCheck()` or the `bt_fan_vote_email_validator` filter. The rate-limit step stays last, so a rejected address does not use up the IP allowance.
+
+| Step | What it does |
+| --- | --- |
+| Syntax | `is_email()` inside WordPress |
+| Normalise | Lowercase, strip `+tags`, and for Gmail/Googlemail strip dots and map `googlemail.com` to `gmail.com` |
+| Junk local parts | `test`, `asdf`, `noreply`, `admin`, and similar role or keyboard-mash names. Dots, hyphens, underscores, and a trailing number are ignored, so `no.reply123` matches `noreply` |
+| Disposable domains | `data/disposable-domains.txt`, including subdomains of a listed domain |
+| Mail host | MX, or an A/AAAA record when there is no MX. If PHP has no DNS functions at all, this step fails open |
+| New-email rate limit | 5 new emails per IP per hour, stored in a transient. Returning voters are not counted |
+
+Consent is required the first time an email is seen. It is stored on the voter row.
+
+The IP is not stored raw. The plugin keeps `hash_hmac('sha256', $ip, wp_salt('auth'))`. Only `REMOTE_ADDR` is read automatically. Behind a trusted proxy, pass the client address through `bt_fan_vote_client_ip`.
+
+These are deliberately not implemented yet. The extension points are in place:
+
+- **Turnstile.** `bt_fan_vote_verify_human` receives `(true, $request)` on session start. Return `false` or a `WP_Error` after siteverify fails.
+- **Confirmation mail.** `bt_fan_vote_voter_registered` fires with `($voterId, $email, $request)` when a voter is created. `verified_at` is left `NULL`.
+- **Hold unconfirmed ballots.** `bt_fan_vote_default_vote_status` receives `('counted', $voterId)`. Return `pending` and those rows stay in the audit table but drop off the leaderboard. `expires_at` is already on the vote row for a later expiry job. Phase 1 writes `counted` and a null expiry, so current votes show immediately.
+
+## REST API
+
+Namespace: `bt/v1`. Writing requires the WordPress REST nonce (`X-WP-Nonce`, action `wp_rest`). No WordPress capability is required. Reading the leaderboard does not require a nonce.
+
+| Method | Route | Body / query | Result |
+| --- | --- | --- | --- |
+| `GET` | `/bt/v1/leaderboard?city=Glasgow` | `city` must be one of the six | `{ city, artists: [{ id, name, genre, votes, source }] }` |
+| `POST` | `/bt/v1/session` | `{ email, consent }` | Remaining votes, `verified: false`, and a `token`. Sets the cookie |
+| `GET` | `/bt/v1/session` | Cookie or `X-BT-Fan-Vote-Token` | The same balance for a returning fan |
+| `POST` | `/bt/v1/session/logout` | — | Clears the cookie |
+| `POST` | `/bt/v1/vote` | `{ artist_id, city }` | Spends one vote |
+| `POST` | `/bt/v1/nominate` | `{ name, city }` | Spends one vote. `created` is false when the name already existed |
+
+Cities: Aberdeen, Dundee, Edinburgh, Glasgow, Inverness, Perth.
+
+Leaderboard totals are cached in a transient for five minutes and deleted when a vote lands. A new artist clears every city, because they appear on all six boards. The public response is `Cache-Control: no-store`; the transient is the cache that matters.
+
+Useful status codes: `400` validation, `401` no session, `403` bad nonce or a future human-check failure, `404` unknown or hidden artist, `409` no votes left, `429` too many new emails from one IP.
+
+## Data model
+
+Schema version is stored in the option `bt_fan_vote_db_version` (currently `1`). `dbDelta` runs on activation and again on `plugins_loaded` if that option is missing or the voters table is gone.
+
+All three tables use `$wpdb->prefix` and InnoDB.
+
+**`{prefix}bt_fan_voters`**
+
+- `email_normalized` unique, `email_original` as typed (trimmed)
+- `votes_used` — the campaign counter
+- `consent`
+- `verified_at` nullable
+- `ip_hash`
+- `created_at`, `updated_at` in UTC
+
+**`{prefix}bt_fan_votes`** — one row per spend, including nominations
+
+- `voter_id`, `artist_id`, `city`
+- `status` (`counted` or, later, `pending`)
+- `is_nomination`
+- `created_at`, `expires_at` nullable
+
+The leaderboard counts rows where `status = 'counted'` and `expires_at` is null or still in the future.
+
+**`{prefix}bt_fan_artists`**
+
+- `name`, `name_key` (unique, case-folded, collapsed spaces)
+- `genre`, `status` (`published` or `hidden`), `source` (`seed` or `nomination`)
+- `nominated_by` nullable voter id
+
+### Vote cap
+
+Taking a vote is one transaction:
+
+```sql
+UPDATE {prefix}bt_fan_voters
+SET votes_used = votes_used + 1, updated_at = %s
+WHERE id = %d AND votes_used < %d
+```
+
+If that updates anything other than one row, nothing is inserted. If the following insert throws, the transaction rolls back and `votes_used` returns to its previous value. Two requests that both read "9 used" cannot both commit: InnoDB locks the voter row, and the second update no longer matches `votes_used < 10`.
+
+The default limit is 10. `bt_fan_vote_vote_limit` can change it; the same number is passed into the `UPDATE`.
+
+## Admin
+
+**Fan vote** in the dashboard (administrators only):
+
+- Voter count, counted votes, and the sum of `votes_used`
+- Each artist with a total per city
+- Hide / show, which drops or restores them on the public board
+- CSV export of voters and of votes (cells that start with `=`, `+`, `-`, or `@` are prefixed so a spreadsheet does not treat them as formulas)
+- The uninstall checkbox described below
+
+## Uninstall
+
+`uninstall.php` **keeps the tables** unless an administrator ticks **Drop the voter, vote, and artist tables when this plugin is deleted**, saves, and then deletes the plugin.
+
+That is off by default so removing the plugin during a campaign does not throw away the votes. Rate-limit transients expire on their own within an hour; a dropping uninstall also deletes `bt_fv_` transients.
+
+## Development tests
+
+```bash
+composer install
+composer test
+```
+
+PHPUnit covers:
+
+- email normalisation (Gmail dots, `+tags`, `googlemail.com`)
+- the validator pipeline, including disposable domains, junk local parts, DNS, the rate limit, and an extra plugged-in check
+- the bundled blocklist (common throwaway domains are present; Gmail, Outlook, Hotmail, and iCloud are not)
+- the shared 10-vote pool, nominations, hidden artists, pending rows that do not affect totals, and rollback when the insert fails
+- the conditional `UPDATE` against SQLite, including a rolled-back consume
+- leaderboard ordering, cache invalidation, session tokens, and the seeded lineup
+
+`bin/smoke.php` is the WordPress check:
+
+```bash
+wp eval-file bin/smoke.php
+```
+
+### Manual pass on a local site
+
+1. Activate the plugin and confirm the three `bt_fan_*` tables exist and are InnoDB.
+2. Add `[bt_fan_vote]` to a page. The six artists show at zero votes before any email is entered.
+3. `fan@mailinator.com` and `not-an-email` are rejected. `noreply@gmail.com` is rejected.
+4. A normal inbox plus the consent box shows "10 votes left".
+5. Vote in two different cities. Reload. The balance is 8, and both cities moved.
+6. Open a private window, enter the same address with a dot or a `+tag` if it is Gmail. The balance matches.
+7. Spend the rest of the ten votes. The next vote and the next nomination are refused, and the refused name does not appear.
+8. With a second address, nominate a new band in Perth. They show in every city, with 1 vote in Perth and 0 elsewhere. Nominating that name in a different capitalisation in Glasgow adds a Glasgow vote and does not create a second artist.
+9. In **Fan vote**, hide that band. The public board drops them. Export both CSVs.
+10. Leave the uninstall box unchecked, delete the plugin, and confirm the tables are still there. Reinstall, tick the box, save, delete again, and confirm the tables are gone.
+
+## Hooks
+
+| Hook | Role |
+| --- | --- |
+| `bt_fan_vote_verify_human` | Phase 2 Turnstile. Default `true` |
+| `bt_fan_vote_voter_registered` | Phase 2 confirmation mail |
+| `bt_fan_vote_default_vote_status` | `counted` now, `pending` when mail confirmation should hide a ballot |
+| `bt_fan_vote_vote_limit` | Default `10` |
+| `bt_fan_vote_new_email_rate_limit` | Default `5` new emails per IP per hour |
+| `bt_fan_vote_junk_local_parts` | Replace or extend the local-part blocklist |
+| `bt_fan_vote_email_validator` | Add checks on the `EmailValidator` instance |
+| `bt_fan_vote_client_ip` | Supply the client IP when `REMOTE_ADDR` is the proxy |
+
+## Later phases
+
+- Cloudflare Turnstile on session start
+- Confirmation email, then either leave phase-1 rows counted or switch new rows to `pending` until `verified_at` is set
+- Expiry of unconfirmed votes via `expires_at`
+- Replace the shortcode with the BlockStudio block. Keep the block a client of `bt/v1`
+- A fuller disposable-domain feed if the bundled list is too narrow
+- Network/multisite activation is not set up; this build is one site

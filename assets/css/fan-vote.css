@@ -1,0 +1,250 @@
+.bt-fan-vote {
+    --bt-gold: #ffb51b;
+    --bt-ink: #ffffff;
+    --bt-muted: #bbbbbb;
+    --bt-faint: #999999;
+    --bt-panel: #202020;
+    --bt-card: #282828;
+    --bt-line: #333333;
+    --bt-field: #111111;
+    font-family: Inter, system-ui, Arial, sans-serif;
+    background: #101010;
+    color: var(--bt-ink);
+    border-radius: 18px;
+    box-sizing: border-box;
+}
+
+.bt-fan-vote *,
+.bt-fan-vote *::before,
+.bt-fan-vote *::after {
+    box-sizing: border-box;
+}
+
+.bt-fan-vote-wrap {
+    max-width: 850px;
+    margin: 0 auto;
+    padding: 28px 18px 32px;
+}
+
+.bt-fan-vote header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.bt-fan-vote .bt-eyebrow {
+    color: var(--bt-gold);
+    font-size: 12px;
+    letter-spacing: 2px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.bt-fan-vote .bt-pill {
+    background: #282828;
+    color: #aaa;
+    padding: 7px 12px;
+    border-radius: 30px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.bt-fan-vote h1 {
+    font-size: clamp(34px, 7vw, 65px);
+    line-height: 1;
+    margin: 20px 0;
+    text-transform: uppercase;
+}
+
+.bt-fan-vote h1 span,
+.bt-fan-vote h2 {
+    color: inherit;
+}
+
+.bt-fan-vote h1 span {
+    color: var(--bt-gold);
+}
+
+.bt-fan-vote h2 {
+    font-size: 22px;
+    margin: 0 0 8px;
+    text-transform: uppercase;
+}
+
+.bt-fan-vote p {
+    color: var(--bt-muted);
+    line-height: 1.5;
+}
+
+.bt-fan-vote .bt-panel {
+    background: var(--bt-panel);
+    border: 1px solid var(--bt-line);
+    border-radius: 15px;
+    padding: 20px;
+    margin: 20px 0;
+}
+
+.bt-fan-vote label {
+    display: block;
+    font-size: 12px;
+    letter-spacing: 1px;
+    font-weight: 800;
+    margin-bottom: 8px;
+}
+
+.bt-fan-vote .bt-check {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 14px;
+    letter-spacing: 0;
+    font-weight: 500;
+    text-transform: none;
+    color: var(--bt-muted);
+    margin: 12px 0;
+}
+
+.bt-fan-vote .bt-artist {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    background: var(--bt-card);
+    border-radius: 12px;
+    padding: 15px;
+    margin: 10px 0;
+}
+
+.bt-fan-vote .bt-rank {
+    width: 24px;
+    color: var(--bt-gold);
+    font-size: 23px;
+    font-weight: 900;
+}
+
+.bt-fan-vote .bt-details {
+    flex: 1;
+    min-width: 0;
+}
+
+.bt-fan-vote .bt-name {
+    font-weight: 750;
+    font-size: 17px;
+}
+
+.bt-fan-vote .bt-genre {
+    font-size: 12px;
+    color: #aaa;
+    margin: 5px 0;
+}
+
+.bt-fan-vote .bt-bar {
+    height: 6px;
+    background: #444;
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.bt-fan-vote .bt-bar span {
+    display: block;
+    background: var(--bt-gold);
+    height: 100%;
+}
+
+.bt-fan-vote button,
+.bt-fan-vote select,
+.bt-fan-vote input[type="email"],
+.bt-fan-vote input[type="text"] {
+    font: inherit;
+}
+
+.bt-fan-vote button {
+    background: var(--bt-gold);
+    border: 0;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-weight: 800;
+    cursor: pointer;
+    color: #111;
+}
+
+.bt-fan-vote button:hover {
+    filter: brightness(1.1);
+}
+
+.bt-fan-vote button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    filter: none;
+}
+
+.bt-fan-vote button.bt-secondary {
+    background: #353535;
+    color: #fff;
+}
+
+.bt-fan-vote select,
+.bt-fan-vote input[type="email"],
+.bt-fan-vote input[type="text"] {
+    background: var(--bt-field);
+    border: 1px solid #555;
+    color: #fff;
+    border-radius: 8px;
+    padding: 13px;
+    width: 100%;
+}
+
+.bt-fan-vote input[type="checkbox"] {
+    width: auto;
+    margin-top: 3px;
+}
+
+.bt-fan-vote .bt-row {
+    display: flex;
+    gap: 10px;
+}
+
+.bt-fan-vote .bt-row input {
+    flex: 1;
+    min-width: 0;
+}
+
+.bt-fan-vote .bt-status {
+    color: var(--bt-gold);
+    min-height: 24px;
+}
+
+.bt-fan-vote .bt-meta {
+    color: var(--bt-muted);
+    margin: 0 0 8px;
+}
+
+.bt-fan-vote .bt-meta strong {
+    color: #fff;
+}
+
+.bt-fan-vote button:focus-visible,
+.bt-fan-vote select:focus-visible,
+.bt-fan-vote input:focus-visible {
+    outline: 2px solid var(--bt-gold);
+    outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+    .bt-fan-vote .bt-artist {
+        gap: 9px;
+        padding: 12px;
+    }
+
+    .bt-fan-vote .bt-name {
+        font-size: 15px;
+    }
+
+    .bt-fan-vote button {
+        padding: 10px;
+    }
+
+    .bt-fan-vote .bt-row {
+        flex-direction: column;
+    }
+}

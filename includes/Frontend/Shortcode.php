@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BlackTartan\FanVote\Frontend;
+
+use BlackTartan\FanVote\Cities;
+
+defined('ABSPATH') || exit;
+
+/**
+ * Thin client for local testing. The campaign UI will move to a BlockStudio
+ * block (Alpine + Tailwind in the Sage theme) that calls the same bt/v1 API.
+ */
+final class Shortcode
+{
+    private bool $configured = false;
+
+    public function __construct(private int $limit)
+    {
+    }
+
+    public function hooks(): void
+    {
+        add_action('wp_enqueue_scripts', [$this, 'registerAssets']);
+        add_shortcode('bt_fan_vote', [$this, 'render']);
+    }
+
+    public function registerAssets(): void
+    {
+        wp_register_style(
+            'bt-fan-vote',
+            BT_FAN_VOTE_URL . 'assets/css/fan-vote.css',
+            [],
+            BT_FAN_VOTE_VERSION
+        );
+        wp_register_script(
+            'bt-fan-vote',
+            BT_FAN_VOTE_URL . 'assets/js/fan-vote.js',
+            [],
+            BT_FAN_VOTE_VERSION,
+            true
+        );
+    }
+
+    /**
+     * @param array<string,string>|string $atts
+     */
+    public function render(array|string $atts = []): string
+    {
+        $this->enqueue();
+
+        ob_start();
+        ?>
+        <div class="bt-fan-vote" data-bt-fan-vote>
+            <p><?php esc_html_e('Loading the lineup vote…', 'bt-fan-vote'); ?></p>
+            <noscript>
+                <p><?php esc_html_e('Voting on this page needs JavaScript.', 'bt-fan-vote'); ?></p>
+            </noscript>
+        </div>
+        <?php
+
+        return (string) ob_get_clean();
+    }
+
+    private function enqueue(): void
+    {
+        if (!wp_style_is('bt-fan-vote', 'registered') || !wp_script_is('bt-fan-vote', 'registered')) {
+            $this->registerAssets();
+        }
+        wp_enqueue_style('bt-fan-vote');
+        wp_enqueue_script('bt-fan-vote');
+        if ($this->configured) {
+            return;
+        }
+        $this->configured = true;
+
+        $config = [
+            'nonce' => wp_create_nonce('wp_rest'),
+            'limit' => $this->limit,
+            'cities' => Cities::ALL,
+            'endpoints' => [
+                'session' => rest_url('bt/v1/session'),
+                'logout' => rest_url('bt/v1/session/logout'),
+                'vote' => rest_url('bt/v1/vote'),
+                'nominate' => rest_url('bt/v1/nominate'),
+                'leaderboard' => rest_url('bt/v1/leaderboard'),
+            ],
+            'i18n' => [
+                'eyebrow' => __('Black Tartan / Fan choice', 'bt-fan-vote'),
+                'pill' => __('Fan vote', 'bt-fan-vote'),
+                'titleLead' => __('You pick', 'bt-fan-vote'),
+                'titleAccent' => __('the lineup.', 'bt-fan-vote'),
+                'intro' => __('Which artist would you love to see perform in your city? Vote for a favourite or nominate someone new. Each city has its own leaderboard. Your email has ten votes for the whole campaign.', 'bt-fan-vote'),
+                'cityLabel' => __('Select your city', 'bt-fan-vote'),
+                'heading' => __('Most wanted in %1$s', 'bt-fan-vote'),
+                'emailLabel' => __('Email address', 'bt-fan-vote'),
+                'emailPlaceholder' => __('you@example.com', 'bt-fan-vote'),
+                'consent' => __('Store my email so Black Tartan can enforce the ten-vote limit for this campaign.', 'bt-fan-vote'),
+                'continue' => __('Continue', 'bt-fan-vote'),
+                'votesLeft' => __('%1$s votes left', 'bt-fan-vote'),
+                'voteLeft' => __('1 vote left', 'bt-fan-vote'),
+                'noneLeft' => __('No votes left', 'bt-fan-vote'),
+                'forEmail' => __('for %1$s', 'bt-fan-vote'),
+                'logout' => __('Use a different email', 'bt-fan-vote'),
+                'vote' => __('+ Vote', 'bt-fan-vote'),
+                'voteMeta' => __('%1$s · %2$s votes', 'bt-fan-vote'),
+                'missing' => __('Missing someone?', 'bt-fan-vote'),
+                'nominateHelp' => __('Nominate an artist who is not listed. They appear on every city board, starting with one vote in yours. Nominating someone already listed just votes for them.', 'bt-fan-vote'),
+                'nominatePlaceholder' => __('Enter artist or band name', 'bt-fan-vote'),
+                'nominate' => __('+ Nominate artist', 'bt-fan-vote'),
+                'needEmail' => __('Enter your email to vote.', 'bt-fan-vote'),
+                'voted' => __('Vote added for %1$s in %2$s.', 'bt-fan-vote'),
+                'nominated' => __('%1$s nominated in %2$s.', 'bt-fan-vote'),
+                'existing' => __('Existing artist %1$s received your vote.', 'bt-fan-vote'),
+                'working' => __('Working…', 'bt-fan-vote'),
+                'failed' => __('Something went wrong. Try again.', 'bt-fan-vote'),
+            ],
+        ];
+
+        wp_add_inline_script(
+            'bt-fan-vote',
+            'window.btFanVote = ' . wp_json_encode($config) . ';',
+            'before'
+        );
+    }
+}
