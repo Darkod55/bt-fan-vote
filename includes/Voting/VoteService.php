@@ -53,7 +53,7 @@ final class VoteService
         return $result;
     }
 
-    public function nominate(int $voterId, string $name, string $status = 'counted'): VoteResult
+    public function nominate(int $voterId, string $name, string $status = 'counted', string $pageUrl = ''): VoteResult
     {
         if (!in_array($status, self::STATUSES, true)) {
             return $this->refuse('bad_status', $voterId);
@@ -66,7 +66,7 @@ final class VoteService
         $key = ArtistNames::key($clean);
 
         $result = $this->unitOfWork->transaction(
-            fn (): VoteResult => $this->nominateInside($voterId, $clean, $key, $status)
+            fn (): VoteResult => $this->nominateInside($voterId, $clean, $key, $status, $pageUrl)
         );
         if ($result->ok) {
             $this->cache->invalidate();
@@ -108,6 +108,7 @@ final class VoteService
         string $name,
         string $key,
         string $status,
+        string $pageUrl,
     ): VoteResult {
         $voter = $this->voters->findById($voterId);
         if ($voter === null) {
@@ -118,7 +119,7 @@ final class VoteService
         }
 
         $existing = $this->artists->findByKey($key);
-        if ($existing !== null && $existing->status !== 'published') {
+        if ($existing !== null && !in_array($existing->status, ['published', 'review'], true)) {
             return VoteResult::fail('hidden', $this->remaining($voter));
         }
 
@@ -134,9 +135,10 @@ final class VoteService
                     $name,
                     $key,
                     'Fan nomination',
-                    'published',
+                    'review',
                     'nomination',
-                    $voterId
+                    $voterId,
+                    $pageUrl !== '' ? $pageUrl : null
                 );
                 $created = true;
             } catch (DuplicateArtistException) {
@@ -147,7 +149,7 @@ final class VoteService
         if (!$existing instanceof Artist || $existing->id === null) {
             throw new \RuntimeException('Artist could not be saved.');
         }
-        if ($existing->status !== 'published') {
+        if (!in_array($existing->status, ['published', 'review'], true)) {
             throw new \RuntimeException('Artist is not open for votes.');
         }
 

@@ -283,7 +283,8 @@
     margin: 0.2em 0;
 }
 
-.bt-fan-vote .bt-nominated {
+.bt-fan-vote .bt-nominated,
+.bt-fan-vote .bt-review {
     color: var(--bt-fv-accent);
 }
 

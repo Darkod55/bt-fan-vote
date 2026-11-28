@@ -138,13 +138,14 @@ final class MemoryArtistStore implements ArtistStore
         string $genre,
         string $status,
         string $source,
-        ?int $nominatedBy
+        ?int $nominatedBy,
+        ?string $pageUrl = null,
     ): Artist {
         if ($this->findByKey($nameKey) !== null) {
             throw new DuplicateArtistException($nameKey);
         }
 
-        $artist = new Artist($this->next++, $name, $nameKey, $genre, $status, $source, $nominatedBy);
+        $artist = new Artist($this->next++, $name, $nameKey, $genre, $status, $source, $nominatedBy, $pageUrl);
         $this->byId[$artist->id] = $artist;
 
         return $artist;

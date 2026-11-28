@@ -16,6 +16,7 @@ final class Artist
         public string $status,
         public readonly string $source,
         public readonly ?int $nominatedBy,
+        public readonly ?string $pageUrl = null,
     ) {
     }
 }

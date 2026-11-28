@@ -215,13 +215,51 @@ $freshRaw = bt_smoke_request_link($nominator, true, $nonce);
 $freshToken = bt_smoke_verify($freshRaw, $nonce);
 
 $nominee = 'Wave ' . $uniq;
+$page = home_url('/?page_id=4');
 $created = bt_smoke_request('POST', '/bt/v1/nominate', [
     'name' => '  ' . $nominee . '  ',
+    'return_url' => $page,
 ], $nonce, $freshToken);
 bt_smoke_assert($created->get_status() === 200, 'nomination is accepted');
 bt_smoke_assert(($created->get_data()['created'] ?? null) === true, 'new artist is created');
+bt_smoke_assert(($created->get_data()['review'] ?? null) === true, 'new artist waits for review');
 bt_smoke_assert((int) ($created->get_data()['votes_remaining'] ?? -1) === 9, 'nomination spends one vote');
 
+$board = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
+$visibleBefore = array_column($board->get_data()['artists'], 'name');
+bt_smoke_assert(!in_array($nominee, $visibleBefore, true), 'a nomination stays off the board until it is approved');
+
+$waiting = bt_smoke_request('GET', '/bt/v1/session', [], $nonce, $freshToken);
+$waitingRow = null;
+$ninthId = (int) ($created->get_data()['artist_id'] ?? 0);
+foreach ($waiting->get_data()['your_votes'] ?? [] as $row) {
+    if ((int) ($row['artist_id'] ?? 0) === $ninthId) {
+        $waitingRow = $row;
+    }
+}
+bt_smoke_assert(
+    is_array($waitingRow) && ($waitingRow['review'] ?? false) === true && ($waitingRow['name'] ?? '') === $nominee,
+    'the nominator can see their own name while it is in review'
+);
+
+$storedPage = (string) $wpdb->get_var($wpdb->prepare("SELECT page_url FROM `{$artists}` WHERE id = %d", $ninthId));
+$expectedPage = BlackTartan\FanVote\Mail\ReturnUrl::clean($page, home_url('/'));
+bt_smoke_assert($storedPage === $expectedPage, 'the nomination remembers the page it was submitted from');
+$GLOBALS['bt_smoke_mail'] = null;
+add_filter('pre_wp_mail', static function ($shortCircuit, array $atts) {
+    $GLOBALS['bt_smoke_mail'] = $atts;
+
+    return true;
+}, 10, 2);
+$mailed = (new BlackTartan\FanVote\Mail\ApprovalMailer())->notify($ninthId);
+remove_all_filters('pre_wp_mail');
+bt_smoke_assert($mailed === true, 'approval email is handed to wp_mail');
+$mail = is_array($GLOBALS['bt_smoke_mail']) ? $GLOBALS['bt_smoke_mail'] : [];
+bt_smoke_assert(($mail['to'] ?? '') === $nominator, 'approval email goes to the nominator');
+bt_smoke_assert(str_contains((string) ($mail['message'] ?? ''), $expectedPage), 'approval email links back to the page');
+
+$wpdb->update($artists, ['status' => 'published'], ['id' => $ninthId], ['%s'], ['%d']);
+(new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate();
 $board = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
 $nomineeVotes = null;
 foreach ($board->get_data()['artists'] as $row) {
@@ -229,7 +267,7 @@ foreach ($board->get_data()['artists'] as $row) {
         $nomineeVotes = (int) $row['votes'];
     }
 }
-bt_smoke_assert($nomineeVotes === 1, 'nominee joins the single leaderboard with one vote');
+bt_smoke_assert($nomineeVotes === 1, 'an approved nominee joins the leaderboard with the votes already cast');
 
 $existing = bt_smoke_request('POST', '/bt/v1/nominate', [
     'name' => 'biffy CLYRO',
@@ -238,7 +276,6 @@ bt_smoke_assert($existing->get_status() === 200, 'existing name can be nominated
 bt_smoke_assert(($existing->get_data()['created'] ?? null) === false, 'existing name does not duplicate the artist');
 bt_smoke_assert((int) ($existing->get_data()['artist_id'] ?? 0) === $artistId, 'existing name votes for the seeded artist');
 
-$ninthId = (int) ($created->get_data()['artist_id'] ?? 0);
 $wpdb->update($artists, ['status' => 'hidden'], ['id' => $ninthId], ['%s'], ['%d']);
 (new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate();
 $afterHide = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);

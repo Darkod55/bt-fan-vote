@@ -64,8 +64,8 @@ Deactivating the plugin does not delete votes. It only clears the leaderboard ca
 2. The fan enters an email and ticks the consent box. A new or unverified address gets a one-time link and the page shows "Check your inbox", with resend on a 60-second cooldown (at most 5 an hour for that address, 8 an hour for the IP). An address that already has `verified_at` set signs in immediately: the session cookie is set and the remaining votes are shown. That reveals that the address is verified. `POST /bt/v1/session` is limited to 30 attempts an hour per IP so the check cannot be hammered.
 3. The link opens an uncached redirect on this site, sets `verified_at`, sets the session cookie, and sends the fan back to the same page without the token in the address bar. They can vote. The same browser keeps that session. On another device, typing the verified address signs in again without a second link. Set `bt_fan_vote_require_link_every_device` to true to send a link on every device instead.
 4. A vote or a nomination spends one of the ten, and only after the email is verified. The pool is for the whole campaign. At zero the API refuses both.
-5. Nominating a name that is already on the board, ignoring case and extra spaces, votes for that artist instead of adding a duplicate. A genuinely new name is stored as a fan nomination and joins the board with one vote.
-6. An admin can hide a nomination. Hidden artists disappear from the public board and cannot take new votes. The old rows stay in the audit table.
+5. Nominating a name that is already on the board, ignoring case and extra spaces, votes for that artist instead of adding a duplicate. A genuinely new name is saved for review. It does not appear on the board, and it is left out of the share text. The fan still spends one vote and can see the name on their own list, marked as waiting. Nominating that same name again adds another vote to it and does not create a second artist.
+6. In wp-admin, **Approve** publishes the name and counts the votes already cast. The fan who first submitted it gets an email with a link back to the page they used. **Reject** hides it. Hiding a published artist still takes it off the board without deleting its votes.
 7. Once that email has at least one public vote, the left column shows "Share your picks" under the email panel. The line lists their artists, most votes first, and leaves hidden artists out. It updates with the session after each vote. Facebook and LinkedIn only accept a URL, so those buttons copy the sentence and open the share page for this URL. Instagram has no web share URL: the button copies the sentence (on a narrow screen it uses the device share sheet when the browser offers one). "Share" appears only when the browser has a share sheet. "Copy my votes" copies the sentence. Nothing here calls a platform SDK or adds tracking.
 
 The session is an HttpOnly `SameSite=Lax` cookie named `bt_fan_vote_session`, valid for 30 days. It is set when a magic link is opened, and also when a verified address is entered again. The verify response and that immediate sign-in include a signed token so a non-browser client can send `X-BT-Fan-Vote-Token`. The token carries a voter id and an expiry, not the email address.
@@ -93,6 +93,7 @@ Turnstile is still a later step. The mail link is in place:
 - **Magic link.** A new or unverified address gets one `wp_mail` link. The raw token is 32 random bytes; the database stores only its SHA-256 hash. It expires in 45 minutes, is single-use, and is compared with `hash_equals`. The return URL has to be on this site. Once `verified_at` is set, entering that address again opens the session and does not send another link. `bt_fan_vote_require_link_every_device` (default false) turns that off and sends a link every time. Subject, HTML, plain text, From address, and From name are filtered: `bt_fan_vote_mail_subject`, `bt_fan_vote_mail_html`, `bt_fan_vote_mail_text`, `bt_fan_vote_mail_from_address`, `bt_fan_vote_mail_from_name`. `bt_fan_vote_voter_registered` still fires when a voter row is first created.
 - **Hold unconfirmed ballots.** `bt_fan_vote_default_vote_status` receives `('counted', $voterId)`. Return `pending` and those rows stay in the audit table but drop off the leaderboard. `expires_at` is already on the vote row for a later expiry job. Phase 1 writes `counted` and a null expiry, so current votes show immediately.
 - **Share text.** `bt_fan_vote_share_text` receives `I voted for %1$s in Black Tartan's You Pick The Lineup. Pick yours: %2$s`. `%1$s` is the joined public artist names and `%2$s` is the page URL. The filtered string is also the shortcode's `data-share-template` attribute, which the script reads first. Open Graph title and image for that shared URL are Rank Math's job. This plugin does not print `og:` tags.
+- **Nomination approval.** Approving a name emails the fan who submitted it. Subject, plain text, and HTML are filtered: `bt_fan_vote_approval_mail_subject`, `bt_fan_vote_approval_mail_text`, `bt_fan_vote_approval_mail_html`. Each receives the address, the page URL, and the artist name. The link is the page they nominated from (`return_url` on `POST /bt/v1/nominate`, kept only when it is on this site). From address and From name use the same filters as the magic link.
 
 ## REST API
 
@@ -106,7 +107,7 @@ Namespace: `bt/v1`. Writing requires the WordPress REST nonce (`X-WP-Nonce`, act
 | `GET` | `/bt/v1/session` | Cookie or `X-BT-Fan-Vote-Token` | The balance for the signed-in voter, plus `your_votes` (artist, count, nominated, hidden). Only that voter. Unverified cookies are refused |
 | `POST` | `/bt/v1/session/logout` | — | Clears the cookie |
 | `POST` | `/bt/v1/vote` | `{ artist_id }` | Spends one vote |
-| `POST` | `/bt/v1/nominate` | `{ name }` | Spends one vote. `created` is false when the name already existed |
+| `POST` | `/bt/v1/nominate` | `{ name, return_url }` | Spends one vote. A new name comes back with `review: true` and stays off the board until an admin approves it. `created` is false when the name already existed. `return_url` is kept only when it is on this site |
 
 Leaderboard totals are cached in one transient for five minutes and deleted when a vote or nomination lands. The public response is `Cache-Control: no-store`; the transient is the cache that matters.
 
@@ -114,7 +115,7 @@ Useful status codes: `400` validation, `401` no session, `403` bad nonce or a fu
 
 ## Data model
 
-Schema version is stored in the option `bt_fan_vote_db_version` (currently `3`). `dbDelta` runs on activation and again on `plugins_loaded` if that option does not match or the voters table is gone. Version 2 removes the `city` column (`ALTER TABLE ... DROP COLUMN`, because `dbDelta` will not). Version 3 adds `{prefix}bt_fan_login_tokens` for magic-link hashes.
+Schema version is stored in the option `bt_fan_vote_db_version` (currently `4`). `dbDelta` runs on activation and again on `plugins_loaded` if that option does not match or the voters table is gone. Version 2 removes the `city` column (`ALTER TABLE ... DROP COLUMN`, because `dbDelta` will not). Version 3 adds `{prefix}bt_fan_login_tokens` for magic-link hashes. Version 4 adds `page_url` on artists, the page a nomination was submitted from.
 
 All three tables use `$wpdb->prefix` and InnoDB.
 

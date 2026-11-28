@@ -65,6 +65,7 @@ final class Schema
   status varchar(20) NOT NULL DEFAULT 'published',
   source varchar(20) NOT NULL DEFAULT 'seed',
   nominated_by bigint(20) unsigned NULL DEFAULT NULL,
+  page_url varchar(500) NOT NULL DEFAULT '',
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY name_key (name_key),

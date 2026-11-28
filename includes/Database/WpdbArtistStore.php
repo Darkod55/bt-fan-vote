@@ -61,6 +61,7 @@ final class WpdbArtistStore implements ArtistStore
         string $status,
         string $source,
         ?int $nominatedBy,
+        ?string $pageUrl = null,
     ): Artist {
         $saved = $this->wpdb->insert(
             $this->tables->artists(),
@@ -71,9 +72,10 @@ final class WpdbArtistStore implements ArtistStore
                 'status' => $status,
                 'source' => $source,
                 'nominated_by' => $nominatedBy,
+                'page_url' => $pageUrl ?? '',
                 'created_at' => gmdate('Y-m-d H:i:s'),
             ],
-            ['%s', '%s', '%s', '%s', '%s', '%d', '%s']
+            ['%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s']
         );
 
         if ($saved === false) {
@@ -117,6 +119,7 @@ final class WpdbArtistStore implements ArtistStore
     private function map(array $row): Artist
     {
         $nominatedBy = $row['nominated_by'] ?? null;
+        $pageUrl = $row['page_url'] ?? null;
 
         return new Artist(
             (int) $row['id'],
@@ -125,7 +128,8 @@ final class WpdbArtistStore implements ArtistStore
             (string) $row['genre'],
             (string) $row['status'],
             (string) $row['source'],
-            $nominatedBy === null || $nominatedBy === '' ? null : (int) $nominatedBy
+            $nominatedBy === null || $nominatedBy === '' ? null : (int) $nominatedBy,
+            is_string($pageUrl) && $pageUrl !== '' ? $pageUrl : null
         );
     }
 }

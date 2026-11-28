@@ -47,6 +47,7 @@ final class Activator
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
         self::dropLegacyCityColumn();
+        self::addPageUrlColumn();
 
         $charset = $wpdb->get_charset_collate();
         foreach (Schema::tableStatements($wpdb->prefix) as $sql) {
@@ -127,6 +128,34 @@ final class Activator
             $wpdb->query("ALTER TABLE `{$table}` DROP INDEX `{$name}`");
         }
         $wpdb->query("ALTER TABLE `{$table}` DROP COLUMN `city`");
+    }
+
+    /**
+     * Schema 4 remembers the page a nomination was submitted from, so the
+     * approval email can link back there. dbDelta is not relied on to add it.
+     */
+    private static function addPageUrlColumn(): void
+    {
+        global $wpdb;
+
+        $table = $wpdb->prefix . 'bt_fan_artists';
+        $like = $wpdb->esc_like($table);
+        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
+        if (!is_string($found) || $found === '') {
+            return;
+        }
+
+        $columns = $wpdb->get_results("SHOW COLUMNS FROM `{$table}`", ARRAY_A);
+        if (!is_array($columns)) {
+            return;
+        }
+        foreach ($columns as $column) {
+            if (is_array($column) && ($column['Field'] ?? '') === 'page_url') {
+                return;
+            }
+        }
+
+        $wpdb->query("ALTER TABLE `{$table}` ADD COLUMN `page_url` varchar(500) NOT NULL DEFAULT '' AFTER `nominated_by`");
     }
 
     /**

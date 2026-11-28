@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BlackTartan\FanVote\Admin;
 
 use BlackTartan\FanVote\Database\TableNames;
+use BlackTartan\FanVote\Mail\ApprovalMailer;
 use BlackTartan\FanVote\Voting\LeaderboardCache;
 
 defined('ABSPATH') || exit;
@@ -76,7 +77,10 @@ final class AdminPage
         );
         $slotsUsed = (int) $wpdb->get_var("SELECT COALESCE(SUM(votes_used), 0) FROM {$tables->voters()}");
 
-        $artists = $wpdb->get_results("SELECT * FROM {$tables->artists()} ORDER BY status ASC, name ASC", ARRAY_A);
+        $artists = $wpdb->get_results(
+            "SELECT * FROM {$tables->artists()} ORDER BY FIELD(status, 'review', 'published', 'hidden'), name ASC",
+            ARRAY_A
+        );
         $countRows = $wpdb->get_results(
             $wpdb->prepare(
                 "SELECT artist_id, COUNT(*) AS n
@@ -100,7 +104,11 @@ final class AdminPage
 
         echo '<div class="wrap">';
         echo '<h1>' . esc_html__('You Pick The Lineup', 'bt-fan-vote') . '</h1>';
-        if (isset($_GET['updated'])) {
+        if (isset($_GET['mailed']) && $_GET['mailed'] === '1') {
+            echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Approved. The fan who nominated them has been emailed a link to the page.', 'bt-fan-vote') . '</p></div>';
+        } elseif (isset($_GET['mailed']) && $_GET['mailed'] === '0') {
+            echo '<div class="notice notice-warning is-dismissible"><p>' . esc_html__('Approved, but the email to the nominator could not be sent.', 'bt-fan-vote') . '</p></div>';
+        } elseif (isset($_GET['updated'])) {
             echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Saved.', 'bt-fan-vote') . '</p></div>';
         }
 
@@ -122,6 +130,10 @@ final class AdminPage
         echo '</p>';
 
         echo '<h2>' . esc_html__('Artists', 'bt-fan-vote') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'New nominations stay off the public board until you approve them. Approving emails the fan who submitted the name, with a link back to the page.',
+            'bt-fan-vote'
+        ) . '</p>';
         echo '<table class="widefat striped"><thead><tr>';
         echo '<th>' . esc_html__('Artist', 'bt-fan-vote') . '</th>';
         echo '<th>' . esc_html__('Status', 'bt-fan-vote') . '</th>';
@@ -145,15 +157,15 @@ final class AdminPage
                 echo '<td>' . esc_html((string) $artist['source']) . '</td>';
                 echo '<td>' . esc_html((string) ($totals[$id] ?? 0)) . '</td>';
                 echo '<td>';
-                $next = $status === 'published' ? 'hidden' : 'published';
-                $label = $status === 'published' ? __('Hide', 'bt-fan-vote') : __('Show', 'bt-fan-vote');
-                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
-                wp_nonce_field('bt_fan_vote_artist_status_' . $id);
-                echo '<input type="hidden" name="action" value="bt_fan_vote_artist_status">';
-                echo '<input type="hidden" name="artist_id" value="' . esc_attr((string) $id) . '">';
-                echo '<input type="hidden" name="status" value="' . esc_attr($next) . '">';
-                echo '<button type="submit" class="button">' . esc_html($label) . '</button>';
-                echo '</form>';
+                if ($status === 'review') {
+                    $this->statusButton($id, 'published', __('Approve', 'bt-fan-vote'), 'button button-primary');
+                    echo ' ';
+                    $this->statusButton($id, 'hidden', __('Reject', 'bt-fan-vote'), 'button');
+                } else {
+                    $next = $status === 'published' ? 'hidden' : 'published';
+                    $label = $status === 'published' ? __('Hide', 'bt-fan-vote') : __('Show', 'bt-fan-vote');
+                    $this->statusButton($id, $next, $label, 'button');
+                }
                 echo '</td>';
                 echo '</tr>';
             }
@@ -199,6 +211,10 @@ final class AdminPage
 
         global $wpdb;
         $tables = new TableNames($wpdb->prefix);
+        $previous = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT status FROM {$tables->artists()} WHERE id = %d",
+            $artistId
+        ));
         $wpdb->update(
             $tables->artists(),
             ['status' => $status],
@@ -207,7 +223,24 @@ final class AdminPage
             ['%d']
         );
         $this->cache->invalidate();
-        $this->back();
+
+        $args = [];
+        if ($previous === 'review' && $status === 'published') {
+            $sent = (new ApprovalMailer())->notify($artistId);
+            $args['mailed'] = $sent ? '1' : '0';
+        }
+        $this->back($args);
+    }
+
+    private function statusButton(int $artistId, string $status, string $label, string $class): void
+    {
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="display:inline">';
+        wp_nonce_field('bt_fan_vote_artist_status_' . $artistId);
+        echo '<input type="hidden" name="action" value="bt_fan_vote_artist_status">';
+        echo '<input type="hidden" name="artist_id" value="' . esc_attr((string) $artistId) . '">';
+        echo '<input type="hidden" name="status" value="' . esc_attr($status) . '">';
+        echo '<button type="submit" class="' . esc_attr($class) . '">' . esc_html($label) . '</button>';
+        echo '</form>';
     }
 
     public function exportVoters(): void
@@ -291,10 +324,13 @@ final class AdminPage
         check_admin_referer($action);
     }
 
-    private function back(): void
+    /**
+     * @param array<string,string> $args
+     */
+    private function back(array $args = []): void
     {
         wp_safe_redirect(add_query_arg(
-            ['page' => 'bt-fan-vote', 'updated' => '1'],
+            array_merge(['page' => 'bt-fan-vote', 'updated' => '1'], $args),
             admin_url('admin.php')
         ));
         exit;

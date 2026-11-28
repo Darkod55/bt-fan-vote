@@ -95,7 +95,7 @@ final class VoteLimitTest extends TestCase
         $this->assertSame(10, $this->cache->invalidations);
     }
 
-    public function test_a_nomination_uses_one_vote_and_counts_on_the_global_board(): void
+    public function test_a_nomination_uses_one_vote_and_waits_for_review(): void
     {
         for ($i = 0; $i < 9; $i++) {
             $this->assertTrue($this->service->cast($this->voter->id, $this->artist->id)->ok);
@@ -107,6 +107,11 @@ final class VoteLimitTest extends TestCase
         $this->assertTrue($created->createdArtist);
         $this->assertSame(0, $created->votesRemaining);
         $this->assertNotNull($created->artistId);
+        $this->assertSame('review', $this->artists->findById((int) $created->artistId)?->status);
+        $this->assertNotContains(
+            $created->artistId,
+            array_map(static fn (Artist $artist): ?int => $artist->id, $this->artists->published())
+        );
         $this->assertSame(1, $this->votes->countFor((int) $created->artistId));
         $this->assertTrue($this->votes->all()[9]['nomination']);
         $this->assertSame(10, $this->cache->invalidations);
@@ -116,6 +121,29 @@ final class VoteLimitTest extends TestCase
         $this->assertNull($this->artists->findByKey(ArtistNames::key('Another Band')));
         $this->assertSame(10, $this->voters->findById($this->voter->id)?->votesUsed);
         $this->assertSame(10, $this->cache->invalidations);
+    }
+
+    public function test_a_second_nomination_of_a_name_in_review_does_not_duplicate_it(): void
+    {
+        $page = 'https://blacktartan.example/lineup';
+        $first = $this->service->nominate($this->voter->id, 'Local Band', 'counted', $page);
+        $other = $this->voters->insert('other@example.com', 'other@example.com', true, 'ip', '2026-01-01 00:00:00');
+        $again = $this->service->nominate($other->id, 'local band');
+
+        $this->assertTrue($again->ok);
+        $this->assertFalse($again->createdArtist);
+        $this->assertSame($first->artistId, $again->artistId);
+        $saved = $this->artists->findById((int) $first->artistId);
+        $this->assertSame('review', $saved?->status);
+        $this->assertSame($page, $saved?->pageUrl);
+        $this->assertSame(2, $this->votes->countFor((int) $first->artistId));
+        $this->assertNotContains(
+            $first->artistId,
+            array_map(static fn (Artist $artist): ?int => $artist->id, $this->artists->published())
+        );
+
+        $direct = $this->service->cast($other->id, (int) $first->artistId);
+        $this->assertSame('hidden', $direct->code);
     }
 
     public function test_nominating_an_existing_name_is_case_insensitive_and_does_not_duplicate(): void

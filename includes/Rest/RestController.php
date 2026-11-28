@@ -274,8 +274,9 @@ final class RestController
         }
 
         $name = $this->textParam($request, 'name');
+        $pageUrl = ReturnUrl::clean($this->textParam($request, 'return_url'), home_url('/'));
         try {
-            $result = $this->votes->nominate($voter->id, $name, $this->voteStatus($voter->id));
+            $result = $this->votes->nominate($voter->id, $name, $this->voteStatus($voter->id), $pageUrl);
         } catch (\Throwable $error) {
             return $this->serverError($error);
         }
@@ -443,9 +444,11 @@ final class RestController
     private function ballotResponse(?int $artistId, int $remaining, bool $created): \WP_REST_Response
     {
         $name = '';
+        $review = false;
         if ($artistId !== null) {
             $artist = $this->artists->findById($artistId);
             $name = $artist?->name ?? '';
+            $review = $artist?->status === 'review';
         }
 
         return new \WP_REST_Response([
@@ -453,6 +456,7 @@ final class RestController
             'artist_id' => $artistId,
             'artist_name' => $name,
             'created' => $created,
+            'review' => $review,
             'votes_remaining' => $remaining,
             'votes_used' => max(0, $this->limit - $remaining),
             'limit' => $this->limit,

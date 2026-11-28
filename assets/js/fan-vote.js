@@ -246,7 +246,12 @@
             var item = document.createElement('li');
             var name = row.hidden ? config.i18n.hiddenArtist : (row.name || config.i18n.hiddenArtist);
             item.textContent = format(config.i18n.voteLine, [name, String(row.votes || 0)]);
-            if (row.nominated) {
+            if (row.review) {
+                var waiting = document.createElement('span');
+                waiting.className = 'bt-review';
+                waiting.textContent = ' ' + config.i18n.waitingMark;
+                item.append(waiting);
+            } else if (row.nominated) {
                 var mark = document.createElement('span');
                 mark.className = 'bt-nominated';
                 mark.textContent = ' ' + config.i18n.nominatedMark;
@@ -333,7 +338,7 @@
     function shareNames(rows) {
         var names = [];
         (rows || []).forEach(function (row) {
-            if (row.hidden) {
+            if (row.hidden || row.review) {
                 return;
             }
             var name = String(row.name || '').trim();
@@ -738,10 +743,17 @@
         syncButtons();
         api(config.endpoints.nominate, {
             method: 'POST',
-            body: { name: name }
+            body: { name: name, return_url: pageUrl() }
         }).then(function (payload) {
             applyRemaining(Number(payload.votes_remaining));
-            var template = payload.created ? config.i18n.nominated : config.i18n.existing;
+            var template = config.i18n.existing;
+            if (payload.review && payload.created) {
+                template = config.i18n.submitted;
+            } else if (payload.review) {
+                template = config.i18n.waiting;
+            } else if (payload.created) {
+                template = config.i18n.nominated;
+            }
             setStatus(format(template, [payload.artist_name || name]));
             return refreshMine().then(function () {
                 return loadBoard();

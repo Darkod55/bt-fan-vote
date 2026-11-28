@@ -16,6 +16,7 @@ final class ShareTextTest extends TestCase
             [
                 ['name' => 'Calvin Harris', 'hidden' => false],
                 ['name' => 'Secret Act', 'hidden' => true],
+                ['name' => 'Waiting Act', 'hidden' => false, 'review' => true],
                 ['name' => '  ', 'hidden' => false],
                 ['name' => 'Lewis Capaldi', 'hidden' => false],
                 ['name' => 'Biffy Clyro', 'hidden' => false],

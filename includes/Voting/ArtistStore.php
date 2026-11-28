@@ -19,6 +19,7 @@ interface ArtistStore
         string $status,
         string $source,
         ?int $nominatedBy,
+        ?string $pageUrl = null,
     ): Artist;
 
     /**

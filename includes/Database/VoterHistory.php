@@ -30,7 +30,7 @@ final class VoterHistory
     }
 
     /**
-     * @return list<array{artist_id:int,name:string,votes:int,nominated:bool,hidden:bool}>
+     * @return list<array{artist_id:int,name:string,votes:int,nominated:bool,hidden:bool,review:bool}>
      */
     public function forVoter(int $voterId): array
     {
@@ -53,11 +53,14 @@ final class VoterHistory
                 if (!is_array($row)) {
                     continue;
                 }
-                $hidden = (string) ($row['artist_status'] ?? '') !== 'published';
+                $artistStatus = (string) ($row['artist_status'] ?? '');
+                $review = $artistStatus === 'review';
+                $hidden = !$review && $artistStatus !== 'published';
                 $ballots[] = [
                     'artist_id' => (int) $row['artist_id'],
                     'name' => $hidden ? '' : (string) $row['name'],
                     'hidden' => $hidden,
+                    'review' => $review,
                     'is_nomination' => (int) ($row['is_nomination'] ?? 0) === 1,
                     'created_at' => (string) $row['created_at'],
                 ];

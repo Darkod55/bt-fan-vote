@@ -17,14 +17,14 @@ final class ShareText
     public const DEFAULT_TEMPLATE = "I voted for %1\$s in Black Tartan's You Pick The Lineup. Pick yours: %2\$s";
 
     /**
-     * @param list<array{name?:string,hidden?:bool}> $rows
+     * @param list<array{name?:string,hidden?:bool,review?:bool}> $rows
      * @return list<string>
      */
     public function names(array $rows): array
     {
         $names = [];
         foreach ($rows as $row) {
-            if (!empty($row['hidden'])) {
+            if (!empty($row['hidden']) || !empty($row['review'])) {
                 continue;
             }
             $name = trim((string) ($row['name'] ?? ''));
@@ -67,7 +67,7 @@ final class ShareText
     }
 
     /**
-     * @param list<array{name?:string,hidden?:bool}> $rows
+     * @param list<array{name?:string,hidden?:bool,review?:bool}> $rows
      */
     public function compose(string $template, array $rows, string $url): string
     {

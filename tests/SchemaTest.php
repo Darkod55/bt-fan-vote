@@ -35,6 +35,7 @@ final class SchemaTest extends TestCase
         $this->assertStringContainsString('CREATE TABLE wp_bt_fan_artists', $sql);
         $this->assertStringContainsString('name_key', $sql);
         $this->assertStringContainsString('nominated_by', $sql);
+        $this->assertStringContainsString('page_url', $sql);
         $this->assertStringContainsString('PRIMARY KEY  (', $sql);
     }
 }
