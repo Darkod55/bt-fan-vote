@@ -113,6 +113,26 @@ final class WpdbArtistStore implements ArtistStore
         return $artists;
     }
 
+    public function candidates(): array
+    {
+        $rows = $this->wpdb->get_results(
+            "SELECT * FROM {$this->tables->artists()} WHERE status IN ('published', 'review') ORDER BY name ASC",
+            ARRAY_A
+        );
+        if (!is_array($rows)) {
+            return [];
+        }
+
+        $artists = [];
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $artists[] = $this->map($row);
+            }
+        }
+
+        return $artists;
+    }
+
     /**
      * @param array<string,mixed> $row
      */

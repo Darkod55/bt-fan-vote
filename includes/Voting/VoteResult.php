@@ -8,12 +8,16 @@ defined('ABSPATH') || exit;
 
 final class VoteResult
 {
+    /**
+     * @param list<array{id:int,name:string,status:string,distance:int}> $suggestions
+     */
     private function __construct(
         public readonly bool $ok,
         public readonly string $code,
         public readonly int $votesRemaining,
         public readonly ?int $artistId,
         public readonly bool $createdArtist,
+        public readonly array $suggestions = [],
     ) {
     }
 
@@ -25,5 +29,13 @@ final class VoteResult
     public static function fail(string $code, int $remaining): self
     {
         return new self(false, $code, $remaining, null, false);
+    }
+
+    /**
+     * @param list<array{id:int,name:string,status:string,distance:int}> $suggestions
+     */
+    public static function suggest(int $remaining, array $suggestions): self
+    {
+        return new self(false, 'suggest', $remaining, null, false, $suggestions);
     }
 }

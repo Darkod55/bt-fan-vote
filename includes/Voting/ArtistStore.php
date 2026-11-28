@@ -26,4 +26,11 @@ interface ArtistStore
      * @return list<Artist>
      */
     public function published(): array;
+
+    /**
+     * Published and in-review artists, the set used for duplicate checks.
+     *
+     * @return list<Artist>
+     */
+    public function candidates(): array;
 }

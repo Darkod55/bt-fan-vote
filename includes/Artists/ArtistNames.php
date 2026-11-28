@@ -26,6 +26,10 @@ final class ArtistNames
         return $name;
     }
 
+    /**
+     * Comparison key: lowercase, accents and punctuation removed, a leading
+     * "the" dropped, and "&" treated as "and". Exact duplicates share this key.
+     */
     public static function key(string $name): string
     {
         $clean = self::clean($name);
@@ -33,6 +37,32 @@ final class ArtistNames
             return '';
         }
 
-        return mb_strtolower($clean);
+        $key = self::stripAccents($clean);
+        $key = mb_strtolower($key);
+        $key = str_replace('&', ' and ', $key);
+        $key = preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $key) ?? '';
+        $key = preg_replace('/\s+/u', ' ', trim($key)) ?? '';
+        $key = preg_replace('/^the /u', '', $key) ?? $key;
+
+        return trim($key);
+    }
+
+    private static function stripAccents(string $value): string
+    {
+        if (function_exists('remove_accents')) {
+            return remove_accents($value);
+        }
+        if (class_exists(\Normalizer::class)) {
+            $decomposed = \Normalizer::normalize($value, \Normalizer::FORM_D);
+            if (is_string($decomposed)) {
+                $stripped = preg_replace('/\p{Mn}/u', '', $decomposed);
+
+                return is_string($stripped) ? $stripped : $value;
+            }
+        }
+
+        $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value);
+
+        return is_string($ascii) && $ascii !== '' ? $ascii : $value;
     }
 }

@@ -229,6 +229,13 @@ $board = bt_smoke_request('GET', '/bt/v1/leaderboard', [], $nonce);
 $visibleBefore = array_column($board->get_data()['artists'], 'name');
 bt_smoke_assert(!in_array($nominee, $visibleBefore, true), 'a nomination stays off the board until it is approved');
 
+$publicSuggest = bt_smoke_request('GET', '/bt/v1/suggest', ['q' => 'paulo nutini'], $nonce);
+$publicNames = array_column($publicSuggest->get_data()['suggestions'] ?? [], 'name');
+bt_smoke_assert(in_array('Paolo Nutini', $publicNames, true), 'a close public spelling suggests Paolo Nutini');
+$privateSuggest = bt_smoke_request('GET', '/bt/v1/suggest', ['q' => $nominee], $nonce);
+$privateNames = array_column($privateSuggest->get_data()['suggestions'] ?? [], 'name');
+bt_smoke_assert(!in_array($nominee, $privateNames, true), 'names waiting for review are not suggested publicly');
+
 $waiting = bt_smoke_request('GET', '/bt/v1/session', [], $nonce, $freshToken);
 $waitingRow = null;
 $ninthId = (int) ($created->get_data()['artist_id'] ?? 0);
@@ -275,6 +282,23 @@ $existing = bt_smoke_request('POST', '/bt/v1/nominate', [
 bt_smoke_assert($existing->get_status() === 200, 'existing name can be nominated');
 bt_smoke_assert(($existing->get_data()['created'] ?? null) === false, 'existing name does not duplicate the artist');
 bt_smoke_assert((int) ($existing->get_data()['artist_id'] ?? 0) === $artistId, 'existing name votes for the seeded artist');
+
+$typo = bt_smoke_request('POST', '/bt/v1/nominate', [
+    'name' => 'Biffy Clyroo',
+    'return_url' => $page,
+], $nonce, $freshToken);
+bt_smoke_assert($typo->get_status() === 200, 'a close spelling does not create an artist');
+bt_smoke_assert(($typo->get_data()['suggestions'][0]['name'] ?? '') === 'Biffy Clyro', 'close spelling suggests Biffy Clyro');
+bt_smoke_assert(
+    (int) $wpdb->get_var("SELECT COUNT(*) FROM `{$artists}` WHERE name_key = 'biffy clyroo'") === 0,
+    'a suggestion does not store the misspelling'
+);
+$snutsId = (int) $wpdb->get_var("SELECT id FROM `{$artists}` WHERE name = 'The Snuts'");
+$snuts = bt_smoke_request('POST', '/bt/v1/nominate', [
+    'name' => 'Snuts',
+], $nonce, $freshToken);
+bt_smoke_assert(($snuts->get_data()['created'] ?? null) === false, 'Snuts does not create a second artist');
+bt_smoke_assert((int) ($snuts->get_data()['artist_id'] ?? 0) === $snutsId, 'Snuts votes for The Snuts');
 
 $wpdb->update($artists, ['status' => 'hidden'], ['id' => $ninthId], ['%s'], ['%d']);
 (new BlackTartan\FanVote\Database\TransientLeaderboardCache())->invalidate();

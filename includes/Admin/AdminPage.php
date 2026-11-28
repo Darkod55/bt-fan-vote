@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace BlackTartan\FanVote\Admin;
 
+use BlackTartan\FanVote\Artists\MatchThresholds;
+use BlackTartan\FanVote\Artists\NameMatch;
+use BlackTartan\FanVote\Cron\DigestCron;
 use BlackTartan\FanVote\Database\TableNames;
 use BlackTartan\FanVote\Mail\ApprovalMailer;
+use BlackTartan\FanVote\Mail\DigestRecipient;
+use BlackTartan\FanVote\Mail\DigestSchedule;
+use BlackTartan\FanVote\Voting\Artist;
 use BlackTartan\FanVote\Voting\LeaderboardCache;
 
 defined('ABSPATH') || exit;
@@ -24,6 +30,7 @@ final class AdminPage
         add_action('admin_menu', [$this, 'menu']);
         add_action('admin_post_bt_fan_vote_save_settings', [$this, 'saveSettings']);
         add_action('admin_post_bt_fan_vote_artist_status', [$this, 'setArtistStatus']);
+        add_action('admin_post_bt_fan_vote_merge', [$this, 'mergeArtist']);
         add_action('admin_post_bt_fan_vote_export_voters', [$this, 'exportVoters']);
         add_action('admin_post_bt_fan_vote_export_votes', [$this, 'exportVotes']);
         add_filter('plugin_action_links_' . plugin_basename(BT_FAN_VOTE_FILE), [$this, 'actionLinks']);
@@ -67,6 +74,8 @@ final class AdminPage
             $settings = [];
         }
         $drop = !empty($settings['drop_tables_on_uninstall']);
+        $notificationEmail = (string) ($settings['notification_email'] ?? '');
+        $digestTime = DigestSchedule::normaliseTime((string) ($settings['digest_time'] ?? '20:00'));
 
         $voterCount = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$tables->voters()}");
         $voteCount = (int) $wpdb->get_var(
@@ -108,6 +117,10 @@ final class AdminPage
             echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Approved. The fan who nominated them has been emailed a link to the page.', 'bt-fan-vote') . '</p></div>';
         } elseif (isset($_GET['mailed']) && $_GET['mailed'] === '0') {
             echo '<div class="notice notice-warning is-dismissible"><p>' . esc_html__('Approved, but the email to the nominator could not be sent.', 'bt-fan-vote') . '</p></div>';
+        } elseif (isset($_GET['merged'])) {
+            echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Votes moved onto the existing artist. The duplicate stays in the audit trail as hidden.', 'bt-fan-vote') . '</p></div>';
+        } elseif (isset($_GET['email']) && $_GET['email'] === 'invalid') {
+            echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__('That notification email is not valid. The previous address was kept.', 'bt-fan-vote') . '</p></div>';
         } elseif (isset($_GET['updated'])) {
             echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Saved.', 'bt-fan-vote') . '</p></div>';
         }
@@ -142,6 +155,7 @@ final class AdminPage
         echo '<th>' . esc_html__('Moderate', 'bt-fan-vote') . '</th>';
         echo '</tr></thead><tbody>';
 
+        $catalog = $this->catalog($artists);
         if (!is_array($artists) || $artists === []) {
             echo '<tr><td colspan="5">' . esc_html__('No artists yet.', 'bt-fan-vote') . '</td></tr>';
         } else {
@@ -152,7 +166,18 @@ final class AdminPage
                 $id = (int) $artist['id'];
                 $status = (string) $artist['status'];
                 echo '<tr>';
-                echo '<td><strong>' . esc_html((string) $artist['name']) . '</strong><br><span class="description">' . esc_html((string) $artist['genre']) . '</span></td>';
+                echo '<td><strong>' . esc_html((string) $artist['name']) . '</strong><br><span class="description">' . esc_html((string) $artist['genre']) . '</span>';
+                if ($status === 'review') {
+                    $hint = $this->duplicateHint((string) $artist['name'], $id, $catalog);
+                    if ($hint !== null) {
+                        echo '<br><span class="description">' . esc_html(sprintf(
+                            /* translators: %s: existing artist name */
+                            __('Possible duplicate of %s', 'bt-fan-vote'),
+                            $hint['name']
+                        )) . '</span>';
+                    }
+                }
+                echo '</td>';
                 echo '<td>' . esc_html($status) . '</td>';
                 echo '<td>' . esc_html((string) $artist['source']) . '</td>';
                 echo '<td>' . esc_html((string) ($totals[$id] ?? 0)) . '</td>';
@@ -161,6 +186,11 @@ final class AdminPage
                     $this->statusButton($id, 'published', __('Approve', 'bt-fan-vote'), 'button button-primary');
                     echo ' ';
                     $this->statusButton($id, 'hidden', __('Reject', 'bt-fan-vote'), 'button');
+                    $hint = $this->duplicateHint((string) $artist['name'], $id, $catalog);
+                    if ($hint !== null) {
+                        echo ' ';
+                        $this->mergeButton($id, (int) $hint['id'], (string) $hint['name']);
+                    }
                 } else {
                     $next = $status === 'published' ? 'hidden' : 'published';
                     $label = $status === 'published' ? __('Hide', 'bt-fan-vote') : __('Show', 'bt-fan-vote');
@@ -172,10 +202,20 @@ final class AdminPage
         }
         echo '</tbody></table>';
 
-        echo '<h2>' . esc_html__('Uninstall', 'bt-fan-vote') . '</h2>';
+        echo '<h2>' . esc_html__('Notifications', 'bt-fan-vote') . '</h2>';
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
         wp_nonce_field('bt_fan_vote_save_settings');
         echo '<input type="hidden" name="action" value="bt_fan_vote_save_settings">';
+        echo '<table class="form-table"><tbody>';
+        echo '<tr><th scope="row"><label for="bt-fan-vote-notification-email">' . esc_html__('Notification email', 'bt-fan-vote') . '</label></th><td>';
+        echo '<input type="email" class="regular-text" id="bt-fan-vote-notification-email" name="notification_email" value="' . esc_attr($notificationEmail) . '" placeholder="' . esc_attr((string) get_option('admin_email')) . '">';
+        echo '<p class="description">' . esc_html__('Daily digest of names waiting for review. Leave this empty to use the WordPress admin email.', 'bt-fan-vote') . '</p>';
+        echo '</td></tr>';
+        echo '<tr><th scope="row"><label for="bt-fan-vote-digest-time">' . esc_html__('Send time', 'bt-fan-vote') . '</label></th><td>';
+        echo '<input type="time" id="bt-fan-vote-digest-time" name="digest_time" value="' . esc_attr($digestTime) . '" required>';
+        echo '<p class="description">' . esc_html__('Site timezone. WordPress cron runs when someone visits the site, so a quiet site can miss the clock. A server cron that runs wp cron event run --due-now every 5 to 15 minutes, with DISABLE_WP_CRON set, keeps the time.', 'bt-fan-vote') . '</p>';
+        echo '</td></tr></tbody></table>';
+        echo '<h2>' . esc_html__('Uninstall', 'bt-fan-vote') . '</h2>';
         echo '<label><input type="checkbox" name="drop_tables_on_uninstall" value="1"' . checked($drop, true, false) . '> ';
         echo esc_html__('Drop the voter, vote, and artist tables when this plugin is deleted.', 'bt-fan-vote');
         echo '</label>';
@@ -196,8 +236,16 @@ final class AdminPage
             $settings = [];
         }
         $settings['drop_tables_on_uninstall'] = !empty($_POST['drop_tables_on_uninstall']);
+        $rawEmail = isset($_POST['notification_email']) ? sanitize_text_field(wp_unslash((string) $_POST['notification_email'])) : '';
+        $invalidEmail = $rawEmail !== '' && !DigestRecipient::valid($rawEmail);
+        if (!$invalidEmail) {
+            $settings['notification_email'] = $rawEmail;
+        }
+        $rawTime = isset($_POST['digest_time']) ? sanitize_text_field(wp_unslash((string) $_POST['digest_time'])) : '20:00';
+        $settings['digest_time'] = DigestSchedule::normaliseTime($rawTime);
         update_option('bt_fan_vote_settings', $settings, false);
-        $this->back();
+        DigestCron::reschedule();
+        $this->back($invalidEmail ? ['email' => 'invalid'] : []);
     }
 
     public function setArtistStatus(): void
@@ -230,6 +278,102 @@ final class AdminPage
             $args['mailed'] = $sent ? '1' : '0';
         }
         $this->back($args);
+    }
+
+    /**
+     * @param array<int,mixed> $rows
+     * @return list<Artist>
+     */
+    private function catalog(array $rows): array
+    {
+        $catalog = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !in_array((string) ($row['status'] ?? ''), ['published', 'review'], true)) {
+                continue;
+            }
+            $nominatedBy = $row['nominated_by'] ?? null;
+            $catalog[] = new Artist(
+                (int) $row['id'],
+                (string) $row['name'],
+                (string) ($row['name_key'] ?? ''),
+                (string) ($row['genre'] ?? ''),
+                (string) $row['status'],
+                (string) ($row['source'] ?? ''),
+                $nominatedBy === null || $nominatedBy === '' ? null : (int) $nominatedBy
+            );
+        }
+
+        return $catalog;
+    }
+
+    /**
+     * @param list<Artist> $catalog
+     * @return array{id:int,name:string,status:string,distance:int}|null
+     */
+    private function duplicateHint(string $name, int $id, array $catalog): ?array
+    {
+        $hits = (new NameMatch(MatchThresholds::fromFilters()))->suggest($name, $catalog);
+        foreach ($hits as $hit) {
+            if ($hit['id'] !== $id) {
+                return $hit;
+            }
+        }
+
+        return null;
+    }
+
+    private function mergeButton(int $sourceId, int $targetId, string $targetName): void
+    {
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="display:inline">';
+        wp_nonce_field('bt_fan_vote_merge_' . $sourceId);
+        echo '<input type="hidden" name="action" value="bt_fan_vote_merge">';
+        echo '<input type="hidden" name="artist_id" value="' . esc_attr((string) $sourceId) . '">';
+        echo '<input type="hidden" name="target_id" value="' . esc_attr((string) $targetId) . '">';
+        echo '<button type="submit" class="button">' . esc_html(sprintf(
+            /* translators: %s: existing artist name */
+            __('Merge into %s', 'bt-fan-vote'),
+            $targetName
+        )) . '</button>';
+        echo '</form>';
+    }
+
+    public function mergeArtist(): void
+    {
+        $sourceId = absint($_POST['artist_id'] ?? 0);
+        $targetId = absint($_POST['target_id'] ?? 0);
+        $this->guard('bt_fan_vote_merge_' . $sourceId);
+        if ($sourceId < 1 || $targetId < 1 || $sourceId === $targetId) {
+            $this->back();
+        }
+
+        global $wpdb;
+        $tables = new TableNames($wpdb->prefix);
+        $source = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT status FROM {$tables->artists()} WHERE id = %d",
+            $sourceId
+        ));
+        $target = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT status FROM {$tables->artists()} WHERE id = %d",
+            $targetId
+        ));
+        if ($source !== 'review' || !in_array($target, ['published', 'review'], true)) {
+            $this->back();
+        }
+
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$tables->votes()} SET artist_id = %d WHERE artist_id = %d",
+            $targetId,
+            $sourceId
+        ));
+        $wpdb->update(
+            $tables->artists(),
+            ['status' => 'hidden'],
+            ['id' => $sourceId, 'status' => 'review'],
+            ['%s'],
+            ['%d', '%s']
+        );
+        $this->cache->invalidate();
+        $this->back(['merged' => '1']);
     }
 
     private function statusButton(int $artistId, string $status, string $label, string $class): void

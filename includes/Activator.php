@@ -6,6 +6,7 @@ namespace BlackTartan\FanVote;
 
 use BlackTartan\FanVote\Artists\ArtistNames;
 use BlackTartan\FanVote\Artists\Catalog;
+use BlackTartan\FanVote\Cron\DigestCron;
 use BlackTartan\FanVote\Database\Schema;
 use BlackTartan\FanVote\Database\TransientLeaderboardCache;
 
@@ -19,12 +20,14 @@ final class Activator
     public static function activate(): void
     {
         self::install();
+        DigestCron::reschedule();
     }
 
     public static function deactivate(): void
     {
         (new TransientLeaderboardCache())->invalidate();
         self::clearLegacyCityCache();
+        DigestCron::clear();
     }
 
     /**
@@ -48,6 +51,7 @@ final class Activator
 
         self::dropLegacyCityColumn();
         self::addPageUrlColumn();
+        self::rekeyArtists();
 
         $charset = $wpdb->get_charset_collate();
         foreach (Schema::tableStatements($wpdb->prefix) as $sql) {
@@ -156,6 +160,47 @@ final class Activator
         }
 
         $wpdb->query("ALTER TABLE `{$table}` ADD COLUMN `page_url` varchar(500) NOT NULL DEFAULT '' AFTER `nominated_by`");
+    }
+
+    /**
+     * name_key is the normalised duplicate key. Existing rows keep the old
+     * lowercase key until this runs. A row is left alone when the new key
+     * already belongs to another artist.
+     */
+    private static function rekeyArtists(): void
+    {
+        global $wpdb;
+
+        $table = $wpdb->prefix . 'bt_fan_artists';
+        $like = $wpdb->esc_like($table);
+        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
+        if (!is_string($found) || $found === '') {
+            return;
+        }
+
+        $rows = $wpdb->get_results("SELECT id, name, name_key FROM `{$table}`", ARRAY_A);
+        if (!is_array($rows)) {
+            return;
+        }
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $id = (int) $row['id'];
+            $key = ArtistNames::key((string) $row['name']);
+            if ($key === '' || $key === (string) $row['name_key']) {
+                continue;
+            }
+            $taken = $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM `{$table}` WHERE name_key = %s AND id != %d",
+                $key,
+                $id
+            ));
+            if ($taken !== null) {
+                continue;
+            }
+            $wpdb->update($table, ['name_key' => $key], ['id' => $id], ['%s'], ['%d']);
+        }
     }
 
     /**

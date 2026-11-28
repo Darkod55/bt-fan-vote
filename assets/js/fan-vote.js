@@ -11,6 +11,7 @@
     var busy = false;
     var resendTimer = null;
     var toastTimer = null;
+    var suggestTimer = null;
 
     function format(template, values) {
         return String(template).replace(/%(\d+)\$s/g, function (_, index) {
@@ -146,13 +147,24 @@
         var submit = document.createElement('button');
         submit.type = 'submit';
         submit.textContent = config.i18n.nominate;
+        var live = document.createElement('div');
+        live.className = 'bt-suggest';
+        live.setAttribute('data-suggest', '');
         form.append(input, submit);
         form.addEventListener('submit', function (event) {
             event.preventDefault();
-            nominateArtist(input.value);
-            input.value = '';
+            nominateArtist(input.value, false);
         });
-        nominate.append(nominateTitle, nominateHelp, form);
+        input.addEventListener('input', function () {
+            if (suggestTimer) {
+                clearTimeout(suggestTimer);
+            }
+            var typed = input.value;
+            suggestTimer = setTimeout(function () {
+                loadSuggestions(typed);
+            }, 300);
+        });
+        nominate.append(nominateTitle, nominateHelp, form, live);
 
         boardCol.append(heading, list, nominate);
         layout.append(introCol, boardCol);
@@ -735,7 +747,82 @@
         });
     }
 
-    function nominateArtist(name) {
+    function loadSuggestions(typed) {
+        var box = root.querySelector('[data-suggest]');
+        if (!box) {
+            return;
+        }
+        var query = String(typed || '').trim();
+        if (query.length < 2) {
+            box.textContent = '';
+            return;
+        }
+        var url = config.endpoints.suggest + (config.endpoints.suggest.indexOf('?') === -1 ? '?' : '&') + 'q=' + encodeURIComponent(query);
+        api(url).then(function (payload) {
+            if (root.querySelector('.bt-row input') && root.querySelector('.bt-row input').value.trim() !== query) {
+                return;
+            }
+            renderLiveSuggestions(box, payload.suggestions || []);
+        }).catch(function () {
+            box.textContent = '';
+        });
+    }
+
+    function renderLiveSuggestions(box, suggestions) {
+        box.textContent = '';
+        suggestions.forEach(function (item) {
+            if (!item || !item.name) {
+                return;
+            }
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'bt-secondary';
+            button.textContent = item.name;
+            button.addEventListener('click', function () {
+                box.textContent = '';
+                castVote(item.id, item.name);
+            });
+            box.append(button);
+        });
+    }
+
+    function showDidYouMean(typed, suggestions) {
+        var box = root.querySelector('[data-suggest]');
+        if (!box) {
+            return;
+        }
+        box.textContent = '';
+        var label = document.createElement('p');
+        label.className = 'bt-suggest-label';
+        label.textContent = config.i18n.didYouMean;
+        box.append(label);
+        suggestions.forEach(function (item) {
+            var yes = document.createElement('button');
+            yes.type = 'button';
+            yes.className = 'bt-secondary';
+            yes.textContent = format(config.i18n.voteFor, [item.name]);
+            yes.addEventListener('click', function () {
+                box.textContent = '';
+                if (item.status === 'review') {
+                    nominateArtist(item.name, true);
+                    return;
+                }
+                castVote(item.id, item.name);
+            });
+            box.append(yes);
+        });
+        var no = document.createElement('button');
+        no.type = 'button';
+        no.className = 'bt-secondary';
+        no.textContent = format(config.i18n.nominateAnyway, [typed]);
+        no.addEventListener('click', function () {
+            box.textContent = '';
+            nominateArtist(typed, true);
+        });
+        box.append(no);
+    }
+
+    function nominateArtist(name, confirm) {
         if (!requireSession() || busy || session.votes_remaining <= 0) {
             return;
         }
@@ -743,8 +830,22 @@
         syncButtons();
         api(config.endpoints.nominate, {
             method: 'POST',
-            body: { name: name, return_url: pageUrl() }
+            body: { name: name, return_url: pageUrl(), confirm: confirm === true }
         }).then(function (payload) {
+            if (payload.suggestions && payload.suggestions.length && !confirm) {
+                applyRemaining(Number(payload.votes_remaining));
+                showDidYouMean(name, payload.suggestions);
+                setStatus('');
+                return null;
+            }
+            var field = root.querySelector('.bt-row input');
+            if (field) {
+                field.value = '';
+            }
+            var box = root.querySelector('[data-suggest]');
+            if (box) {
+                box.textContent = '';
+            }
             applyRemaining(Number(payload.votes_remaining));
             var template = config.i18n.existing;
             if (payload.review && payload.created) {

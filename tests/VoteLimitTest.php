@@ -146,6 +146,51 @@ final class VoteLimitTest extends TestCase
         $this->assertSame('hidden', $direct->code);
     }
 
+    public function test_a_close_spelling_is_suggested_until_the_fan_confirms_a_new_name(): void
+    {
+        $capaldi = $this->artists->insert(
+            'Lewis Capaldi',
+            ArtistNames::key('Lewis Capaldi'),
+            'Pop',
+            'published',
+            'seed',
+            null
+        );
+
+        $suggested = $this->service->nominate($this->voter->id, 'Lewis Capaldy');
+
+        $this->assertSame('suggest', $suggested->code);
+        $this->assertSame($capaldi->id, $suggested->suggestions[0]['id'] ?? null);
+        $this->assertSame(0, $this->voter->votesUsed);
+        $this->assertNull($this->artists->findByKey(ArtistNames::key('Lewis Capaldy')));
+
+        $confirmed = $this->service->nominate($this->voter->id, 'Lewis Capaldy', 'counted', '', true);
+
+        $this->assertTrue($confirmed->ok);
+        $this->assertTrue($confirmed->createdArtist);
+        $this->assertSame('review', $this->artists->findById((int) $confirmed->artistId)?->status);
+        $this->assertSame(1, $this->voter->votesUsed);
+    }
+
+    public function test_snuts_votes_for_the_snuts(): void
+    {
+        $snuts = $this->artists->insert(
+            'The Snuts',
+            ArtistNames::key('The Snuts'),
+            'Indie Rock',
+            'published',
+            'seed',
+            null
+        );
+
+        $result = $this->service->nominate($this->voter->id, 'Snuts');
+
+        $this->assertTrue($result->ok);
+        $this->assertFalse($result->createdArtist);
+        $this->assertSame($snuts->id, $result->artistId);
+        $this->assertSame(1, $this->votes->countFor((int) $snuts->id));
+    }
+
     public function test_nominating_an_existing_name_is_case_insensitive_and_does_not_duplicate(): void
     {
         $result = $this->service->nominate($this->voter->id, '  biffy   CLYRO ');

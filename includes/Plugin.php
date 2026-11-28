@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BlackTartan\FanVote;
 
 use BlackTartan\FanVote\Admin\AdminPage;
+use BlackTartan\FanVote\Cron\DigestCron;
 use BlackTartan\FanVote\Database\TransientLeaderboardCache;
 use BlackTartan\FanVote\Database\WpdbArtistStore;
 use BlackTartan\FanVote\Database\WpdbBallotSource;
@@ -84,6 +85,7 @@ final class Plugin
         (new RestController($sessions, $voting, $voters, $artists, $leaderboard, $tokens, $links, $limit))->hooks();
         (new MagicLinkRedirect($links, $tokens))->hooks();
         (new Shortcode($limit))->hooks();
+        DigestCron::hooks();
 
         if (is_admin()) {
             (new AdminPage($cache))->hooks();

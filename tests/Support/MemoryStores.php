@@ -162,6 +162,17 @@ final class MemoryArtistStore implements ArtistStore
         return $rows;
     }
 
+    public function candidates(): array
+    {
+        $rows = array_values(array_filter(
+            $this->byId,
+            static fn (Artist $artist): bool => in_array($artist->status, ['published', 'review'], true)
+        ));
+        usort($rows, static fn (Artist $a, Artist $b): int => strcmp($a->name, $b->name));
+
+        return $rows;
+    }
+
     /**
      * @return array<int,Artist>
      */

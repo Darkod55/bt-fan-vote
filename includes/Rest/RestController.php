@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BlackTartan\FanVote\Rest;
 
+use BlackTartan\FanVote\Artists\MatchThresholds;
+use BlackTartan\FanVote\Artists\NameMatch;
 use BlackTartan\FanVote\Database\VoterHistory;
 use BlackTartan\FanVote\Http\IpHasher;
 use BlackTartan\FanVote\Http\NoCache;
@@ -90,6 +92,12 @@ final class RestController
             'methods' => 'POST',
             'callback' => [$this, 'nominate'],
             'permission_callback' => [$this, 'canWrite'],
+        ]);
+
+        register_rest_route('bt/v1', '/suggest', [
+            'methods' => 'GET',
+            'callback' => [$this, 'suggest'],
+            'permission_callback' => '__return_true',
         ]);
 
         register_rest_route('bt/v1', '/leaderboard', [
@@ -275,10 +283,32 @@ final class RestController
 
         $name = $this->textParam($request, 'name');
         $pageUrl = ReturnUrl::clean($this->textParam($request, 'return_url'), home_url('/'));
+        $confirm = $request->get_param('confirm');
+        $confirmed = $confirm === true || $confirm === 1 || $confirm === '1' || $confirm === 'true';
         try {
-            $result = $this->votes->nominate($voter->id, $name, $this->voteStatus($voter->id), $pageUrl);
+            $result = $this->votes->nominate(
+                $voter->id,
+                $name,
+                $this->voteStatus($voter->id),
+                $pageUrl,
+                $confirmed,
+                MatchThresholds::fromFilters()
+            );
         } catch (\Throwable $error) {
             return $this->serverError($error);
+        }
+        if ($result->code === 'suggest') {
+            return new \WP_REST_Response([
+                'ok' => true,
+                'suggestions' => array_map(static fn (array $hit): array => [
+                    'id' => $hit['id'],
+                    'name' => $hit['name'],
+                    'status' => $hit['status'],
+                ], $result->suggestions),
+                'created' => false,
+                'review' => false,
+                'votes_remaining' => $result->votesRemaining,
+            ]);
         }
         if (!$result->ok) {
             return $this->error($result->code, '', ['votes_remaining' => $result->votesRemaining]);
@@ -290,6 +320,30 @@ final class RestController
     /**
      * @return \WP_REST_Response|\WP_Error
      */
+    public function suggest(\WP_REST_Request $request): \WP_REST_Response
+    {
+        NoCache::send();
+        $query = $this->textParam($request, 'q');
+        $hits = [];
+        if (mb_strlen($query) >= 2) {
+            $hits = (new NameMatch(MatchThresholds::fromFilters()))->suggest(
+                $query,
+                $this->artists->candidates(),
+                true
+            );
+        }
+
+        $response = new \WP_REST_Response([
+            'suggestions' => array_map(static fn (array $hit): array => [
+                'id' => $hit['id'],
+                'name' => $hit['name'],
+            ], $hits),
+        ]);
+        $response->header('Cache-Control', 'no-store, private');
+
+        return $response;
+    }
+
     public function leaderboard(): \WP_REST_Response
     {
         NoCache::send();

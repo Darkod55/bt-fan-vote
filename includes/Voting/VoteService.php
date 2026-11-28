@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace BlackTartan\FanVote\Voting;
 
 use BlackTartan\FanVote\Artists\ArtistNames;
+use BlackTartan\FanVote\Artists\MatchThresholds;
+use BlackTartan\FanVote\Artists\NameMatch;
 
 defined('ABSPATH') || exit;
 
@@ -53,8 +55,14 @@ final class VoteService
         return $result;
     }
 
-    public function nominate(int $voterId, string $name, string $status = 'counted', string $pageUrl = ''): VoteResult
-    {
+    public function nominate(
+        int $voterId,
+        string $name,
+        string $status = 'counted',
+        string $pageUrl = '',
+        bool $confirm = false,
+        ?MatchThresholds $thresholds = null,
+    ): VoteResult {
         if (!in_array($status, self::STATUSES, true)) {
             return $this->refuse('bad_status', $voterId);
         }
@@ -64,6 +72,11 @@ final class VoteService
             return $this->refuse('bad_name', $voterId);
         }
         $key = ArtistNames::key($clean);
+
+        $suggestion = $this->suggestion($voterId, $clean, $key, $confirm, $thresholds ?? MatchThresholds::defaults());
+        if ($suggestion !== null) {
+            return $suggestion;
+        }
 
         $result = $this->unitOfWork->transaction(
             fn (): VoteResult => $this->nominateInside($voterId, $clean, $key, $status, $pageUrl)
@@ -101,6 +114,30 @@ final class VoteService
         $this->votes->add($voterId, $artistId, $status, false);
 
         return VoteResult::ok($this->limit - $used, $artistId, false);
+    }
+
+    private function suggestion(
+        int $voterId,
+        string $name,
+        string $key,
+        bool $confirm,
+        MatchThresholds $thresholds,
+    ): ?VoteResult {
+        if ($confirm || $key === '' || $this->artists->findByKey($key) !== null) {
+            return null;
+        }
+
+        $voter = $this->voters->findById($voterId);
+        if ($voter === null || $voter->verifiedAt === null || $voter->verifiedAt === '') {
+            return null;
+        }
+
+        $hits = (new NameMatch($thresholds))->suggest($name, $this->artists->candidates());
+        if ($hits === []) {
+            return null;
+        }
+
+        return VoteResult::suggest($this->remaining($voter), $hits);
     }
 
     private function nominateInside(
